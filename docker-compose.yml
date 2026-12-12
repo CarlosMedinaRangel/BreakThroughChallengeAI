@@ -1,0 +1,11 @@
+services:
+  web:
+    build: .
+    container_name: breakthrough_ai
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./app:/code/app
+    environment:
+      - PORT=8000
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
