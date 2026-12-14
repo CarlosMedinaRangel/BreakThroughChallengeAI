@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#02040a" />
+  <title>Breakthrough 5×5 AI Challenge · Equipo 08</title>
+  <link rel="stylesheet" href="/static/css/base.css" />
+  <link rel="stylesheet" href="/static/css/board.css" />
+  <link rel="stylesheet" href="/static/css/tree.css" />
+</head>
+<body class="pre-game">
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-badge">5×5</div>
+      <div>
+        <h1>Breakthrough AI Challenge</h1>
+        <p class="subtitle">Equipo 08 · UNET · Introducción a la IA</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <!-- Botones exclusivos durante la partida -->
+      <button id="btnToggleConfigSidebar" class="btn btn-secondary in-game-only hidden" type="button" title="Mostrar u ocultar barra lateral de configuración y posiciones">
+        <span>☰ Config / Casos</span>
+      </button>
+      <button id="btnToggleDecision" class="btn btn-secondary toggle-btn active in-game-only hidden" type="button" title="Mostrar u ocultar panel de Última Decisión">
+        <span>📊 Decisión</span>
+      </button>
+      <button id="btnToggleHistory" class="btn btn-secondary toggle-btn active in-game-only hidden" type="button" title="Mostrar u ocultar Historial de Jugadas">
+        <span>📜 Historial</span>
+      </button>
+
+      <!-- Botones siempre accesibles -->
+      <button id="btnOpenLeaderboard" class="btn btn-secondary" type="button" title="Abrir tabla Top 10 local">
+        <span>🏆 Top 10</span>
+      </button>
+      <button id="btnOpenTree" class="btn btn-accent" type="button" title="Abrir visor del árbol de búsqueda">
+        <span>🌳 Árbol IA</span>
+        <span id="recBadgeHeader" class="rec-dot hidden" title="Grabando pensamiento"></span>
+      </button>
+      <button id="btnStartGame" class="btn btn-primary" type="button">▶ Iniciar partida</button>
+      <button id="btnResetGame" class="btn btn-secondary in-game-only hidden" type="button">↺ Reiniciar</button>
+    </div>
+  </header>
+
+  <!-- Backdrop cuando la barra lateral de configuración se abre durante la partida -->
+  <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+
+  <main class="app-layout" id="appLayout">
+    <!-- PANEL CONFIGURACIÓN Y POSICIONES:
+         Visible antes de iniciar partida; se oculta al iniciar y pasa a ser barra lateral desplegable -->
+    <aside class="panel panel-config" id="configPanel">
+      <div class="sidebar-drawer-header in-game-only hidden">
+        <strong>⚙ Configuración y Posiciones</strong>
+        <button id="btnCloseConfigSidebar" class="icon-btn" type="button" aria-label="Cerrar barra lateral">✕</button>
+      </div>
+
+      <div class="setup-intro pre-game-only">
+        <h2>Prepara tu partida de Breakthrough 5×5</h2>
+        <p class="helper-text">
+          Configura el modo de juego, jugadores, colores, estilo de fichas o carga un caso de prueba antes de comenzar.
+        </p>
+      </div>
+
+      <div class="config-cards-grid">
+        <section class="card">
+          <div class="card-header">
+            <h2>Configuración de Partida</h2>
+            <span id="gameModePill" class="pill">Humano vs Humano</span>
+          </div>
+
+          <div class="form-group">
+            <label for="modeSelect">Modo de juego</label>
+            <select id="modeSelect" class="input">
+              <option value="hvh" selected>Humano vs Humano</option>
+              <option value="hvai">Humano vs IA</option>
+              <option value="aivai">IA vs IA</option>
+            </select>
+          </div>
+
+          <!-- Jugador X -->
+          <div class="player-config-box" data-player="X">
+            <div class="player-config-title">
+              <span class="tag tag-x">Jugador X</span>
+              <span class="dir-hint">Avanza ↓ Fila 1 → 5</span>
+            </div>
+
+            <div class="form-group" id="nameGroupX">
+              <label for="playerXName">Nombre Jugador X</label>
+              <input id="playerXName" class="input" type="text" value="Jugador 1" maxlength="24" placeholder="Tu nombre..." />
+            </div>
+
+            <div class="form-row hidden" id="agentGroupX">
+              <div class="form-group flex-2">
+                <label for="agentSelectX">Modelo IA (X)</label>
+                <select id="agentSelectX" class="input"></select>
+              </div>
+              <div class="form-group flex-1">
+                <label for="depthSelectX">Prof.</label>
+                <select id="depthSelectX" class="input">
+                  <option value="1">1</option>
+                  <option value="2" selected>2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                  <option value="5">5 (Max)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Color fichas X</label>
+              <div id="colorSwatchesX" class="swatch-row"></div>
+            </div>
+          </div>
+
+          <!-- Jugador O -->
+          <div class="player-config-box" data-player="O">
+            <div class="player-config-title">
+              <span class="tag tag-o">Jugador O</span>
+              <span class="dir-hint">Avanza ↑ Fila 5 → 1</span>
+            </div>
+
+            <div class="form-group" id="nameGroupO">
+              <label for="playerOName">Nombre Jugador O</label>
+              <input id="playerOName" class="input" type="text" value="Jugador 2" maxlength="24" placeholder="Nombre rival..." />
+            </div>
+
+            <div class="form-row hidden" id="agentGroupO">
+              <div class="form-group flex-2">
+                <label for="agentSelectO">Modelo IA (O)</label>
+                <select id="agentSelectO" class="input"></select>
+              </div>
+              <div class="form-group flex-1">
+                <label for="depthSelectO">Prof.</label>
+                <select id="depthSelectO" class="input">
+                  <option value="1">1</option>
+                  <option value="2" selected>2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                  <option value="5">5 (Max)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Color fichas O</label>
+              <div id="colorSwatchesO" class="swatch-row"></div>
+            </div>
+          </div>
+
+          <!-- Estilo de piezas -->
+          <div class="form-group">
+            <label for="pieceStyleSelect">Estilo de piezas</label>
+            <select id="pieceStyleSelect" class="input"></select>
+          </div>
+
+          <div id="colorWarning" class="inline-notice warning hidden">
+            Has elegido colores muy parecidos para ambos jugadores.
+          </div>
+
+          <div id="aiControlsRow" class="ai-controls hidden">
+            <button id="btnStepAI" class="btn btn-accent btn-sm" type="button">⚡ Ejecutar jugada IA</button>
+            <button id="btnToggleAutoAI" class="btn btn-secondary btn-sm" type="button">▶ Auto IA vs IA</button>
+          </div>
+        </section>
+
+        <!-- Posiciones guardadas y comparación (Solo las 4 del PDF + tablero estándar + JSON) -->
+        <section class="card">
+          <div class="card-header">
+            <h2>Posiciones y Pruebas</h2>
+            <span class="pill pill-muted">4 Casos PDF / JSON</span>
+          </div>
+
+          <div class="form-group">
+            <label for="presetSelect">Posición de inicio o caso de prueba</label>
+            <select id="presetSelect" class="input"></select>
+            <p id="presetDescription" class="helper-text"></p>
+          </div>
+
+          <div class="btn-row">
+            <button id="btnLoadPreset" class="btn btn-secondary btn-sm flex-1" type="button">Cargar caso</button>
+            <button id="btnOpenJsonModal" class="btn btn-secondary btn-sm flex-1" type="button">{ } Cargar JSON</button>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="compareDepth">Prof. Comparación</label>
+              <select id="compareDepth" class="input">
+                <option value="2" selected>Profundidad 2</option>
+                <option value="3">Profundidad 3</option>
+                <option value="4">Profundidad 4</option>
+              </select>
+            </div>
+            <button id="btnRunCompare" class="btn btn-outline btn-sm align-end" type="button">
+              Comparar MM vs AB
+            </button>
+          </div>
+          <div id="compareResultBox" class="compare-box hidden"></div>
+
+          <div class="pre-game-cta pre-game-only">
+            <button id="btnStartGameHero" class="btn btn-primary btn-lg" type="button">
+              ▶ Iniciar partida ahora
+            </button>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- PANEL CENTRAL: Tablero 5x5 y HUD (Oculto y no interactuable hasta pulsar Iniciar) -->
+    <section class="board-stage in-game-only hidden" id="boardStage">
+      <div class="turn-banner" id="turnBanner">
+        <div class="turn-indicator">
+          <span id="turnPiecePreview" class="turn-piece-dot"></span>
+          <div>
+            <span class="turn-label">Turno actual</span>
+            <strong id="turnPlayerText">Jugador 1 (X)</strong>
+          </div>
+        </div>
+        <div class="turn-meta">
+          <span class="meta-chip">Ply: <strong id="plyCounter">0</strong></span>
+          <span class="meta-chip">Jugadas legales: <strong id="legalCount">0</strong></span>
+        </div>
+      </div>
+
+      <div class="players-hud">
+        <div class="hud-card" id="hudCardX">
+          <div class="hud-left">
+            <div class="hud-avatar" id="hudAvatarX"></div>
+            <div>
+              <div class="hud-name" id="hudNameX">Jugador 1</div>
+              <div class="hud-sub" id="hudRoleX">Humano · Bando X</div>
+            </div>
+          </div>
+          <div class="hud-stats">
+            <span title="Piezas restantes">♟ <strong id="hudPiecesX">10</strong></span>
+            <span title="Distancia mínima a meta">🎯 <strong id="hudDistX">3</strong></span>
+          </div>
+        </div>
+
+        <div class="hud-card" id="hudCardO">
+          <div class="hud-left">
+            <div class="hud-avatar" id="hudAvatarO"></div>
+            <div>
+              <div class="hud-name" id="hudNameO">Jugador 2</div>
+              <div class="hud-sub" id="hudRoleO">Humano · Bando O</div>
+            </div>
+          </div>
+          <div class="hud-stats">
+            <span title="Piezas restantes">♟ <strong id="hudPiecesO">10</strong></span>
+            <span title="Distancia mínima a meta">🎯 <strong id="hudDistO">3</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="board-wrapper">
+        <div class="board-frame">
+          <div class="col-labels" aria-hidden="true">
+            <span></span><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span>
+          </div>
+          <div class="board-body">
+            <div class="row-labels" aria-hidden="true">
+              <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+            </div>
+            <div id="boardGrid" class="board-grid" role="grid" aria-label="Tablero Breakthrough 5x5"></div>
+          </div>
+        </div>
+
+        <!-- Overlay dividido en 2 (Victoria/Derrota) o centrado (Empate) -->
+        <div id="gameEndOverlay" class="end-overlay hidden" aria-live="polite">
+          <div id="splitResultContainer" class="split-result hidden">
+            <div class="split-half split-x" id="splitHalfX">
+              <div class="split-content">
+                <span class="split-badge" id="splitBadgeX">VICTORIA</span>
+                <h3 id="splitNameX">Jugador 1</h3>
+                <p id="splitSubX">Bando X · Llegada a fila opuesta</p>
+              </div>
+            </div>
+            <div class="split-half split-o" id="splitHalfO">
+              <div class="split-content">
+                <span class="split-badge" id="splitBadgeO">DERROTA</span>
+                <h3 id="splitNameO">Jugador 2</h3>
+                <p id="splitSubO">Bando O</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="drawResultContainer" class="draw-result hidden">
+            <div class="draw-card">
+              <span class="split-badge badge-draw">EMPATE</span>
+              <h3>Partida Empatada</h3>
+              <p id="drawReasonText">Sin ganador.</p>
+            </div>
+          </div>
+
+          <div class="overlay-actions">
+            <button id="btnOverlayRestart" class="btn btn-primary" type="button">↺ Jugar de nuevo</button>
+            <button id="btnOverlayDismiss" class="btn btn-secondary" type="button">Ver tablero</button>
+          </div>
+        </div>
+
+        <div id="confettiLayer" class="confetti-layer" aria-hidden="true"></div>
+      </div>
+
+      <div id="toastBar" class="toast-bar hidden" role="status"></div>
+    </section>
+
+    <!-- PANEL DERECHO: Última Decisión e Historial (ocultables independientemente) -->
+    <aside class="panel panel-right in-game-only hidden" id="rightPanel">
+      <section class="card" id="decisionCard">
+        <div class="card-header">
+          <div class="card-header-left">
+            <h2>Última Decisión</h2>
+            <span id="lastAgentPill" class="pill pill-muted">—</span>
+          </div>
+          <button id="btnCloseDecision" class="icon-btn icon-btn-sm" type="button" title="Ocultar Última Decisión" aria-label="Ocultar Última Decisión">✕</button>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-tile">
+            <span class="metric-label">Jugada</span>
+            <strong id="metricMove">—</strong>
+          </div>
+          <div class="metric-tile">
+            <span class="metric-label">Valor</span>
+            <strong id="metricValue">—</strong>
+          </div>
+          <div class="metric-tile">
+            <span class="metric-label">Nodos</span>
+            <strong id="metricNodes">0</strong>
+          </div>
+          <div class="metric-tile">
+            <span class="metric-label">Tiempo (ms)</span>
+            <strong id="metricTime">0.0</strong>
+          </div>
+          <div class="metric-tile">
+            <span class="metric-label">Podas α-β</span>
+            <strong id="metricPrunes">0</strong>
+          </div>
+          <div class="metric-tile">
+            <span class="metric-label">Profundidad</span>
+            <strong id="metricDepth">—</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="historyCard">
+        <div class="card-header">
+          <div class="card-header-left">
+            <h2>Historial de Jugadas</h2>
+            <span id="historyCount" class="pill pill-muted">0</span>
+          </div>
+          <button id="btnCloseHistory" class="icon-btn icon-btn-sm" type="button" title="Ocultar Historial" aria-label="Ocultar Historial">✕</button>
+        </div>
+        <ol id="moveHistoryList" class="history-list">
+          <li class="empty-state">Aún no hay jugadas registradas.</li>
+        </ol>
+      </section>
+    </aside>
+  </main>
+
+  <!-- MODAL: Top 10 Jugadores (Oculto por defecto, solo visible desde botón superior) -->
+  <div id="leaderboardModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboardModalTitle">
+    <div class="modal-backdrop" data-close="leaderboardModal"></div>
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3 id="leaderboardModalTitle">🏆 Top 10 Mejores Jugadores</h3>
+        <button class="icon-btn" data-close="leaderboardModal" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="helper-text" style="margin-bottom: 0.75rem;">
+          Puntuación local guardada en tu navegador (Victoria: +3 pts · Empate: +1 pt · Derrota: 0 pts).
+        </p>
+        <div class="table-wrap">
+          <table class="leaderboard-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Jugador</th>
+                <th>G</th>
+                <th>E</th>
+                <th>P</th>
+                <th>Pts</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboardBody">
+              <tr><td colspan="6" class="empty-cell">Sin partidas registradas aún.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnClearLeaderboard" class="btn btn-danger btn-sm" type="button">Limpiar tabla</button>
+        <button class="btn btn-secondary btn-sm" data-close="leaderboardModal" type="button">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Cargar posición JSON -->
+  <div id="jsonModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="jsonModalTitle">
+    <div class="modal-backdrop" data-close="jsonModal"></div>
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3 id="jsonModalTitle">Cargar posición desde JSON</h3>
+        <button class="icon-btn" data-close="jsonModal" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="helper-text">
+          Pega una matriz 5×5 con símbolos <code>"X"</code>, <code>"O"</code> y <code>"."</code>, junto con <code>"turn"</code>.
+        </p>
+        <textarea id="jsonPositionInput" class="code-input" rows="11"></textarea>
+        <div id="jsonErrorText" class="inline-notice error hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close="jsonModal" type="button">Cancelar</button>
+        <button id="btnApplyJsonPosition" class="btn btn-primary" type="button">Cargar en tablero</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Visor Gráfico del Árbol de Búsqueda IA -->
+  <div id="treeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="treeModalTitle">
+    <div class="modal-backdrop" data-close="treeModal"></div>
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3 id="treeModalTitle">🌳 Visor Gráfico del Árbol de Búsqueda</h3>
+          <p class="helper-text">Inspección en vivo, grabación del pensamiento y revisión paso a paso.</p>
+        </div>
+        <button class="icon-btn" data-close="treeModal" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div class="tree-toolbar">
+        <div class="toolbar-group">
+          <label class="toggle-label">
+            <input type="checkbox" id="chkTreeAuto" checked />
+            <span>Automático</span>
+          </label>
+          <button id="btnToggleRecord" class="btn btn-danger btn-sm" type="button">⏺ Grabar pensamiento</button>
+          <button id="btnPreviewStructuralTree" class="btn btn-accent btn-sm" type="button" title="Genera ramas reales del tablero actual para probar el visor">
+            🔍 Vista previa estructural
+          </button>
+        </div>
+
+        <div class="toolbar-group">
+          <button id="btnTreeCompareMode" class="btn btn-secondary btn-sm" type="button">⇄ Comparar pasos</button>
+          <button id="btnExportRecording" class="btn btn-secondary btn-sm" type="button">⬇ Exportar JSON</button>
+          <button id="btnClearRecording" class="btn btn-secondary btn-sm" type="button">🗑 Limpiar</button>
+        </div>
+      </div>
+
+      <div class="playback-bar">
+        <div class="playback-controls">
+          <button id="btnStepPrev" class="btn btn-secondary btn-xs" type="button">⏮ Anterior</button>
+          <button id="btnPlayPause" class="btn btn-primary btn-xs" type="button">▶ Reproducir</button>
+          <button id="btnStepNext" class="btn btn-secondary btn-xs" type="button">Siguiente ⏭</button>
+        </div>
+        <div class="playback-timeline">
+          <label for="stepSelector">Paso grabado:</label>
+          <select id="stepSelector" class="input input-sm"></select>
+          <span id="recordingCounter" class="pill pill-muted">0 pasos</span>
+        </div>
+        <div class="zoom-controls">
+          <button id="btnZoomOut" class="btn btn-secondary btn-xs" type="button">−</button>
+          <button id="btnZoomReset" class="btn btn-secondary btn-xs" type="button">100%</button>
+          <button id="btnZoomIn" class="btn btn-secondary btn-xs" type="button">+</button>
+        </div>
+      </div>
+
+      <div class="tree-legend">
+        <span><i class="dot dot-root"></i> Raíz</span>
+        <span><i class="dot dot-max"></i> MAX (X)</span>
+        <span><i class="dot dot-min"></i> MIN (O)</span>
+        <span><i class="dot dot-terminal"></i> Terminal</span>
+        <span><i class="dot dot-pruned"></i> Podado α-β</span>
+        <span><i class="dot dot-best"></i> Mejor ruta</span>
+      </div>
+
+      <div class="tree-workspace">
+        <div id="treeSinglePane" class="tree-pane">
+          <div class="tree-canvas-wrap" id="treeCanvasWrap">
+            <div id="treeEmptyState" class="tree-empty">
+              <p>Aún no hay ningún árbol cargado.</p>
+              <p class="helper-text">
+                Inicia una partida y pulsa <strong>"Vista previa estructural"</strong> para inspeccionar las ramas legales del tablero actual, o juega contra la IA en la Fase 2.
+              </p>
+            </div>
+            <svg id="treeSvg" class="tree-svg"></svg>
+          </div>
+          <aside id="nodeInspector" class="node-inspector">
+            <h4>Detalle del Nodo</h4>
+            <p class="helper-text">Haz clic en cualquier nodo del árbol para ver su estado, jugada, valor heurístico y cotas α/β.</p>
+            <div id="nodeInspectorContent" class="inspector-details hidden"></div>
+          </aside>
+        </div>
+
+        <div id="treeComparePane" class="tree-compare-pane hidden">
+          <div class="compare-column">
+            <div class="compare-col-header">
+              <label>Paso A:</label>
+              <select id="compareStepA" class="input input-sm"></select>
+            </div>
+            <div id="compareStatsA" class="compare-mini-stats"></div>
+            <div class="tree-canvas-wrap compact">
+              <svg id="treeSvgA" class="tree-svg"></svg>
+            </div>
+          </div>
+          <div class="compare-column">
+            <div class="compare-col-header">
+              <label>Paso B:</label>
+              <select id="compareStepB" class="input input-sm"></select>
+            </div>
+            <div id="compareStatsB" class="compare-mini-stats"></div>
+            <div class="tree-canvas-wrap compact">
+              <svg id="treeSvgB" class="tree-svg"></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
