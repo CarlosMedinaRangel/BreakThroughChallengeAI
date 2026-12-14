@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.agents.alpha_beta import AlphaBetaAgent
 from app.agents.base import BaseAgent
-from app.agents.stubs import AlphaBetaAgentStub, MinimaxAgentStub, RandomAgentStub
+from app.agents.minimax import MinimaxAgent
+from app.agents.random_agent import RandomAgent
+from app.agents.stubs import MinimaxAgentStub  # temporal, ya no se usa
 
 
 class AgentRegistry:
-    """Mantiene el catálogo de agentes configurados en la aplicación."""
-
     def __init__(self) -> None:
         self._agents: dict[str, BaseAgent] = {}
 
@@ -32,6 +33,6 @@ class AgentRegistry:
 
 
 agent_registry = AgentRegistry()
-agent_registry.register(RandomAgentStub())
-agent_registry.register(MinimaxAgentStub())
-agent_registry.register(AlphaBetaAgentStub())
+agent_registry.register(RandomAgent())
+agent_registry.register(MinimaxAgent())
+agent_registry.register(AlphaBetaAgent())
