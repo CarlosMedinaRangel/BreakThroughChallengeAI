@@ -368,6 +368,9 @@ class BreakthroughApp {
       this.applyGameStartedUI(true);
       this.applySnapshot(snapshot, false);
       this.showToast(`Partida iniciada: ${snapshot.position_name}`, "info");
+      if (snapshot.mode === "aivai" && !snapshot.status.is_terminal) {
+        setTimeout(() => this.requestAIMove(), 400);
+      }
     } catch (err) {
       this.showToast(err.message, "error");
     }
@@ -436,6 +439,11 @@ class BreakthroughApp {
           tree: snapshot.last_decision.tree,
         });
       }
+
+      if (!snapshot.status.is_terminal && snapshot.players[snapshot.state.turn].is_ai) {
+        setTimeout(() => this.requestAIMove(), 400);
+      }
+
     } catch (err) {
       this.stopAutoAI();
       this.showToast(err.message, err.status === 501 ? "info" : "error");
@@ -710,4 +718,5 @@ class BreakthroughApp {
 document.addEventListener("DOMContentLoaded", () => {
   const app = new BreakthroughApp();
   app.init();
+  window.app = app;
 });
