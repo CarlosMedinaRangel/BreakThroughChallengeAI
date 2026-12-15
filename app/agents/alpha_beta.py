@@ -122,10 +122,20 @@ class AlphaBetaAgent(BaseAgent):
 
         status = evaluate_terminal(state)
         if status.is_terminal:
-            return self._terminal_value(status, state)
+            value = self._terminal_value(status, state)
+
+            if trace_node is not None:
+                trace_node.value = value
+
+            return value
 
         if depth == 0:
-            return evaluate_state(state)
+            value = evaluate_state(state)
+
+            if trace_node is not None:
+                trace_node.value = value
+
+            return value
 
         legal_moves = sorted(get_legal_moves(state))
         if not legal_moves:

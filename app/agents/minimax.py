@@ -103,13 +103,22 @@ class MinimaxAgent(BaseAgent):
     ) -> float:
         """Recursión Minimax. Toda llamada cuenta como un nodo."""
         nodes[0] += 1
-
+        
         status = evaluate_terminal(state)
         if status.is_terminal:
-            return self._terminal_value(status, state)
+            value = self._terminal_value(status, state)
+            if trace_node is not None:
+                trace_node.value = value
+
+            return value
 
         if depth == 0:
-            return evaluate_state(state)
+            value = evaluate_state(state)
+            if trace_node is not None:
+                trace_node.value = value
+
+            return value
+
 
         legal_moves = sorted(get_legal_moves(state))
         if not legal_moves:
@@ -224,12 +233,34 @@ class MinimaxAgent(BaseAgent):
             children=[],
         )
 
+
     def _mark_best_path(self, root: SearchNodeTrace, best_move: Move | None) -> None:
         if best_move is None:
             return
-        notation = best_move.to_notation()
+
         root.is_best_path = True
-        for child in root.children:
-            if child.move_notation == notation:
-                child.is_best_path = True
+        notation = best_move.to_notation()
+
+        current = next(
+            (child for child in root.children
+             if child.move_notation == notation),
+            None,
+        )
+
+        while current is not None:
+            current.is_best_path = True
+
+            children = [
+                child for child in current.children
+                if not child.pruned and child.value is not None
+            ]
+
+            if not children:
+                break
+
+            if current.node_type == "MAX":
+                current = max(children, key=lambda child: child.value)
+            elif current.node_type == "MIN":
+                current = min(children, key=lambda child: child.value)
+            else:
                 break
