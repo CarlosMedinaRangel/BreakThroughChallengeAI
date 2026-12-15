@@ -31,7 +31,9 @@ class BreakthroughApp {
     this.sessionId = null;
     this.snapshot = null;
     this.gameStarted = false;
-    this.autoAiTimer = null;
+    this.isAutoAiRunning = false;
+    this.autoAiTimeoutId = null;
+    this.isAiRequestInFlight = false;
     this.matchRecordedForSession = false;
 
     this.panelState = {
@@ -48,7 +50,9 @@ class BreakthroughApp {
       },
     };
 
-    this.leaderboard = new LeaderboardManager(document.getElementById("leaderboardBody"));
+    this.leaderboard = new LeaderboardManager(
+      document.getElementById("leaderboardBody"),
+    );
     this.treeViewer = new SearchTreeViewer();
     this.board = new BoardRenderer({
       gridEl: document.getElementById("boardGrid"),
@@ -71,7 +75,10 @@ class BreakthroughApp {
       this.populatePresetSelect(this.meta.presets);
       this.updateModeVisibility();
     } catch (err) {
-      this.showToast(`No se pudo inicializar el entorno: ${err.message}`, "error");
+      this.showToast(
+        `No se pudo inicializar el entorno: ${err.message}`,
+        "error",
+      );
     }
   }
 
@@ -122,7 +129,8 @@ class BreakthroughApp {
     btnDecision.classList.toggle("active", this.panelState.decisionVisible);
     btnHistory.classList.toggle("active", this.panelState.historyVisible);
 
-    const anyRightVisible = this.panelState.decisionVisible || this.panelState.historyVisible;
+    const anyRightVisible =
+      this.panelState.decisionVisible || this.panelState.historyVisible;
     if (this.gameStarted) {
       rightPanel.classList.toggle("hidden", !anyRightVisible);
       appLayout.classList.toggle("right-panel-hidden", !anyRightVisible);
@@ -132,7 +140,7 @@ class BreakthroughApp {
   populateStyleAndColorPickers() {
     const styleSelect = document.getElementById("pieceStyleSelect");
     styleSelect.innerHTML = PIECE_STYLES.map(
-      (s) => `<option value="${s.id}">${s.label}</option>`
+      (s) => `<option value="${s.id}">${s.label}</option>`,
     ).join("");
     styleSelect.value = this.visualConfig.pieceStyle;
 
@@ -150,9 +158,14 @@ class BreakthroughApp {
         btn.className = `swatch-btn ${idx === 0 ? "active" : ""}`;
         btn.style.background = colorObj.fill;
         btn.title = colorObj.label;
-        btn.setAttribute("aria-label", `Color ${colorObj.label} para ${player}`);
+        btn.setAttribute(
+          "aria-label",
+          `Color ${colorObj.label} para ${player}`,
+        );
         btn.addEventListener("click", () => {
-          container.querySelectorAll(".swatch-btn").forEach((b) => b.classList.remove("active"));
+          container
+            .querySelectorAll(".swatch-btn")
+            .forEach((b) => b.classList.remove("active"));
           btn.classList.add("active");
           this.visualConfig.colors[player] = colorObj;
           this.checkColorContrast();
@@ -191,7 +204,9 @@ class BreakthroughApp {
     const sel = document.getElementById("presetSelect");
     const options = [
       `<option value="">Tablero Inicial Estándar (5×5)</option>`,
-      ...presets.map((p) => `<option value="${p.position_id}">${p.name}</option>`),
+      ...presets.map(
+        (p) => `<option value="${p.position_id}">${p.name}</option>`,
+      ),
     ];
     sel.innerHTML = options.join("");
 
@@ -215,74 +230,110 @@ class BreakthroughApp {
       this.updateModeVisibility();
     });
 
-    document.getElementById("btnStartGame").addEventListener("click", () => this.startNewGame());
-    document.getElementById("btnStartGameHero").addEventListener("click", () => this.startNewGame());
-    document.getElementById("btnResetGame").addEventListener("click", () => this.resetCurrentGame());
-    document.getElementById("btnOverlayRestart").addEventListener("click", () => this.resetCurrentGame());
-    document.getElementById("btnOverlayDismiss").addEventListener("click", () => this.board.hideOverlay());
+    document
+      .getElementById("btnStartGame")
+      .addEventListener("click", () => this.startNewGame());
+    document
+      .getElementById("btnStartGameHero")
+      .addEventListener("click", () => this.startNewGame());
+    document
+      .getElementById("btnResetGame")
+      .addEventListener("click", () => this.resetCurrentGame());
+    document
+      .getElementById("btnOverlayRestart")
+      .addEventListener("click", () => this.resetCurrentGame());
+    document
+      .getElementById("btnOverlayDismiss")
+      .addEventListener("click", () => this.board.hideOverlay());
 
     // Barra lateral de configuración durante la partida
-    document.getElementById("btnToggleConfigSidebar").addEventListener("click", () => {
-      this.setConfigSidebarOpen(!this.panelState.configSidebarOpen);
-    });
-    document.getElementById("btnCloseConfigSidebar").addEventListener("click", () => {
-      this.setConfigSidebarOpen(false);
-    });
+    document
+      .getElementById("btnToggleConfigSidebar")
+      .addEventListener("click", () => {
+        this.setConfigSidebarOpen(!this.panelState.configSidebarOpen);
+      });
+    document
+      .getElementById("btnCloseConfigSidebar")
+      .addEventListener("click", () => {
+        this.setConfigSidebarOpen(false);
+      });
     document.getElementById("sidebarBackdrop").addEventListener("click", () => {
       this.setConfigSidebarOpen(false);
     });
 
     // Ocultar / mostrar paneles de Última Decisión e Historial
-    document.getElementById("btnToggleDecision").addEventListener("click", () => {
-      this.panelState.decisionVisible = !this.panelState.decisionVisible;
-      this.syncRightPanels();
-    });
-    document.getElementById("btnCloseDecision").addEventListener("click", () => {
-      this.panelState.decisionVisible = false;
-      this.syncRightPanels();
-    });
-    document.getElementById("btnToggleHistory").addEventListener("click", () => {
-      this.panelState.historyVisible = !this.panelState.historyVisible;
-      this.syncRightPanels();
-    });
+    document
+      .getElementById("btnToggleDecision")
+      .addEventListener("click", () => {
+        this.panelState.decisionVisible = !this.panelState.decisionVisible;
+        this.syncRightPanels();
+      });
+    document
+      .getElementById("btnCloseDecision")
+      .addEventListener("click", () => {
+        this.panelState.decisionVisible = false;
+        this.syncRightPanels();
+      });
+    document
+      .getElementById("btnToggleHistory")
+      .addEventListener("click", () => {
+        this.panelState.historyVisible = !this.panelState.historyVisible;
+        this.syncRightPanels();
+      });
     document.getElementById("btnCloseHistory").addEventListener("click", () => {
       this.panelState.historyVisible = false;
       this.syncRightPanels();
     });
 
     // Modal Top 10 (oculto por defecto)
-    document.getElementById("btnOpenLeaderboard").addEventListener("click", () => {
-      this.leaderboard.render();
-      document.getElementById("leaderboardModal").classList.remove("hidden");
-    });
-    document.getElementById("btnClearLeaderboard").addEventListener("click", () => {
-      if (confirm("¿Seguro que deseas borrar la tabla Top 10 local?")) {
-        this.leaderboard.clear();
-      }
-    });
+    document
+      .getElementById("btnOpenLeaderboard")
+      .addEventListener("click", () => {
+        this.leaderboard.render();
+        document.getElementById("leaderboardModal").classList.remove("hidden");
+      });
+    document
+      .getElementById("btnClearLeaderboard")
+      .addEventListener("click", () => {
+        if (confirm("¿Seguro que deseas borrar la tabla Top 10 local?")) {
+          this.leaderboard.clear();
+        }
+      });
 
-    document.getElementById("btnStepAI").addEventListener("click", () => this.requestAIMove());
-    document.getElementById("btnToggleAutoAI").addEventListener("click", () => this.toggleAutoAI());
+    document
+      .getElementById("btnStepAI")
+      .addEventListener("click", () => this.requestAIMove());
+    document
+      .getElementById("btnToggleAutoAI")
+      .addEventListener("click", () => this.toggleAutoAI());
 
-    document.getElementById("btnLoadPreset").addEventListener("click", () => this.loadSelectedPreset());
-    document.getElementById("btnRunCompare").addEventListener("click", () => this.runAgentComparison());
+    document
+      .getElementById("btnLoadPreset")
+      .addEventListener("click", () => this.loadSelectedPreset());
+    document
+      .getElementById("btnRunCompare")
+      .addEventListener("click", () => this.runAgentComparison());
 
-    document.getElementById("btnOpenTree").addEventListener("click", () => this.treeViewer.open());
-    document.getElementById("btnPreviewStructuralTree").addEventListener("click", () =>
-      this.requestStructuralTreePreview()
-    );
+    document
+      .getElementById("btnOpenTree")
+      .addEventListener("click", () => this.treeViewer.open());
+    document
+      .getElementById("btnPreviewStructuralTree")
+      .addEventListener("click", () => this.requestStructuralTreePreview());
 
     // Modal JSON
     const jsonModal = document.getElementById("jsonModal");
     const jsonInput = document.getElementById("jsonPositionInput");
-    document.getElementById("btnOpenJsonModal").addEventListener("click", () => {
-      jsonInput.value = JSON.stringify(DEFAULT_JSON_SAMPLE, null, 2);
-      document.getElementById("jsonErrorText").classList.add("hidden");
-      jsonModal.classList.remove("hidden");
-    });
-    document.getElementById("btnApplyJsonPosition").addEventListener("click", () =>
-      this.applyCustomJsonPosition()
-    );
+    document
+      .getElementById("btnOpenJsonModal")
+      .addEventListener("click", () => {
+        jsonInput.value = JSON.stringify(DEFAULT_JSON_SAMPLE, null, 2);
+        document.getElementById("jsonErrorText").classList.add("hidden");
+        jsonModal.classList.remove("hidden");
+      });
+    document
+      .getElementById("btnApplyJsonPosition")
+      .addEventListener("click", () => this.applyCustomJsonPosition());
 
     // Cierre genérico de modales
     document.querySelectorAll("[data-close]").forEach((el) => {
@@ -316,8 +367,12 @@ class BreakthroughApp {
     document.getElementById("nameGroupO").classList.toggle("hidden", oIsAI);
     document.getElementById("agentGroupO").classList.toggle("hidden", !oIsAI);
 
-    document.getElementById("aiControlsRow").classList.toggle("hidden", mode === "hvh");
-    document.getElementById("btnToggleAutoAI").classList.toggle("hidden", mode !== "aivai");
+    document
+      .getElementById("aiControlsRow")
+      .classList.toggle("hidden", mode === "hvh");
+    document
+      .getElementById("btnToggleAutoAI")
+      .classList.toggle("hidden", mode !== "aivai");
   }
 
   buildPlayerPayload(customPosition = null) {
@@ -332,18 +387,28 @@ class BreakthroughApp {
       return found ? found.display_name : id;
     };
 
-    const nameX = document.getElementById("playerXName").value.trim() || "Jugador 1";
-    const nameO = document.getElementById("playerOName").value.trim() || "Jugador 2";
+    const nameX =
+      document.getElementById("playerXName").value.trim() || "Jugador 1";
+    const nameO =
+      document.getElementById("playerOName").value.trim() || "Jugador 2";
 
     const player_x =
       mode === "aivai"
-        ? { controller: agentX, name: `IA · ${agentLabel(agentX)}`, depth: depthX }
+        ? {
+            controller: agentX,
+            name: `IA · ${agentLabel(agentX)}`,
+            depth: depthX,
+          }
         : { controller: "human", name: nameX, depth: 2 };
 
     const player_o =
       mode === "hvh"
         ? { controller: "human", name: nameO, depth: 2 }
-        : { controller: agentO, name: `IA · ${agentLabel(agentO)}`, depth: depthO };
+        : {
+            controller: agentO,
+            name: `IA · ${agentLabel(agentO)}`,
+            depth: depthO,
+          };
 
     const selectedPreset = document.getElementById("presetSelect").value;
     return {
@@ -368,9 +433,6 @@ class BreakthroughApp {
       this.applyGameStartedUI(true);
       this.applySnapshot(snapshot, false);
       this.showToast(`Partida iniciada: ${snapshot.position_name}`, "info");
-      if (snapshot.mode === "aivai" && !snapshot.status.is_terminal) {
-        setTimeout(() => this.requestAIMove(), 400);
-      }
     } catch (err) {
       this.showToast(err.message, "error");
     }
@@ -396,7 +458,8 @@ class BreakthroughApp {
   }
 
   async handleHumanMove(move) {
-    if (!this.sessionId || !this.gameStarted) return;
+    if (!this.sessionId || !this.gameStarted || this.isAiRequestInFlight)
+      return;
     try {
       const snapshot = await api.playHumanMove(this.sessionId, {
         from_row: move.from_row,
@@ -408,7 +471,7 @@ class BreakthroughApp {
 
       const nextTurn = snapshot.state.turn;
       if (!snapshot.status.is_terminal && snapshot.players[nextTurn].is_ai) {
-        setTimeout(() => this.requestAIMove(), 260);
+        this.autoAiTimeoutId = setTimeout(() => this.requestAIMove(), 260);
       }
     } catch (err) {
       this.showToast(err.message, "error");
@@ -416,10 +479,27 @@ class BreakthroughApp {
   }
 
   async requestAIMove() {
-    if (!this.sessionId || !this.snapshot || this.snapshot.status.is_terminal) {
+    if (
+      !this.sessionId ||
+      !this.snapshot ||
+      this.snapshot.status.is_terminal ||
+      this.isAiRequestInFlight
+    ) {
+      if (!this.snapshot || this.snapshot.status.is_terminal) {
+        this.stopAutoAI();
+      }
+      return;
+    }
+
+    const activeTurn = this.snapshot.state.turn;
+    if (!this.snapshot.players[activeTurn]?.is_ai) {
       this.stopAutoAI();
       return;
     }
+
+    this.isAiRequestInFlight = true;
+    const stepBtn = document.getElementById("btnStepAI");
+    if (stepBtn) stepBtn.disabled = true;
 
     try {
       const snapshot = await api.playAIMove(this.sessionId, true);
@@ -440,37 +520,40 @@ class BreakthroughApp {
         });
       }
 
-      if (!snapshot.status.is_terminal && snapshot.players[snapshot.state.turn].is_ai) {
-        setTimeout(() => this.requestAIMove(), 400);
+      if (
+        this.isAutoAiRunning &&
+        !snapshot.status.is_terminal &&
+        snapshot.players[snapshot.state.turn]?.is_ai
+      ) {
+        this.autoAiTimeoutId = setTimeout(() => this.requestAIMove(), 450);
       }
-
     } catch (err) {
       this.stopAutoAI();
       this.showToast(err.message, err.status === 501 ? "info" : "error");
+    } finally {
+      this.isAiRequestInFlight = false;
+      if (stepBtn) stepBtn.disabled = false;
     }
   }
 
   toggleAutoAI() {
-    if (this.autoAiTimer) {
+    if (this.isAutoAiRunning) {
       this.stopAutoAI();
       return;
     }
+    if (!this.snapshot || this.snapshot.status.is_terminal) return;
+
+    this.isAutoAiRunning = true;
     const btn = document.getElementById("btnToggleAutoAI");
-    btn.textContent = "⏸ Pausar IA vs IA";
-    this.autoAiTimer = setInterval(() => {
-      if (!this.snapshot || this.snapshot.status.is_terminal) {
-        this.stopAutoAI();
-        return;
-      }
-      this.requestAIMove();
-    }, 850);
+    if (btn) btn.textContent = "⏸ Pausar IA vs IA";
     this.requestAIMove();
   }
 
   stopAutoAI() {
-    if (this.autoAiTimer) {
-      clearInterval(this.autoAiTimer);
-      this.autoAiTimer = null;
+    this.isAutoAiRunning = false;
+    if (this.autoAiTimeoutId !== null) {
+      clearTimeout(this.autoAiTimeoutId);
+      this.autoAiTimeoutId = null;
     }
     const btn = document.getElementById("btnToggleAutoAI");
     if (btn) btn.textContent = "▶ Auto IA vs IA";
@@ -489,7 +572,9 @@ class BreakthroughApp {
 
     const presetId = document.getElementById("presetSelect").value || null;
     try {
-      const snapshot = await api.loadPosition(this.sessionId, { preset_id: presetId });
+      const snapshot = await api.loadPosition(this.sessionId, {
+        preset_id: presetId,
+      });
       this.applySnapshot(snapshot, false);
       this.setConfigSidebarOpen(false);
       this.showToast(`Posición cargada: ${snapshot.position_name}`, "info");
@@ -502,7 +587,9 @@ class BreakthroughApp {
     const errBox = document.getElementById("jsonErrorText");
     errBox.classList.add("hidden");
     try {
-      const parsed = JSON.parse(document.getElementById("jsonPositionInput").value);
+      const parsed = JSON.parse(
+        document.getElementById("jsonPositionInput").value,
+      );
       document.getElementById("jsonModal").classList.add("hidden");
 
       if (!this.gameStarted || !this.sessionId) {
@@ -510,13 +597,18 @@ class BreakthroughApp {
         return;
       }
 
-      const snapshot = await api.loadPosition(this.sessionId, { custom_position: parsed });
+      const snapshot = await api.loadPosition(this.sessionId, {
+        custom_position: parsed,
+      });
       this.board.clearSelection();
       this.board.hideOverlay();
       this.matchRecordedForSession = false;
       this.applySnapshot(snapshot, false);
       this.setConfigSidebarOpen(false);
-      this.showToast(`Posición JSON cargada: ${snapshot.position_name}`, "info");
+      this.showToast(
+        `Posición JSON cargada: ${snapshot.position_name}`,
+        "info",
+      );
     } catch (err) {
       errBox.textContent = `JSON inválido: ${err.message}`;
       errBox.classList.remove("hidden");
@@ -527,7 +619,8 @@ class BreakthroughApp {
     const box = document.getElementById("compareResultBox");
     if (!this.sessionId) {
       box.classList.remove("hidden");
-      box.textContent = "Inicia una partida o carga un caso primero para ejecutar la comparación.";
+      box.textContent =
+        "Inicia una partida o carga un caso primero para ejecutar la comparación.";
       return;
     }
     const depth = Number(document.getElementById("compareDepth").value);
@@ -558,7 +651,10 @@ class BreakthroughApp {
 
   async requestStructuralTreePreview() {
     if (!this.sessionId) {
-      this.showToast("Inicia primero una partida para generar la vista previa del árbol.", "info");
+      this.showToast(
+        "Inicia primero una partida para generar la vista previa del árbol.",
+        "info",
+      );
       return;
     }
     try {
@@ -576,7 +672,7 @@ class BreakthroughApp {
           value: null,
           tree: data.tree,
         },
-        true
+        true,
       );
       this.showToast(data.note, "info");
     } catch (err) {
@@ -612,13 +708,15 @@ class BreakthroughApp {
     const activeTurn = state.turn;
 
     document.getElementById("plyCounter").textContent = String(state.ply_count);
-    document.getElementById("legalCount").textContent = String(legal_moves.length);
+    document.getElementById("legalCount").textContent = String(
+      legal_moves.length,
+    );
 
     const turnPieceDot = document.getElementById("turnPiecePreview");
     turnPieceDot.innerHTML = renderPieceSvg(
       activeTurn,
       this.visualConfig.pieceStyle,
-      this.visualConfig.colors[activeTurn]
+      this.visualConfig.colors[activeTurn],
     );
 
     if (status.is_terminal) {
@@ -633,12 +731,15 @@ class BreakthroughApp {
     for (const p of ["X", "O"]) {
       const slot = players[p];
       const card = document.getElementById(`hudCard${p}`);
-      card.classList.toggle("active-turn", !status.is_terminal && activeTurn === p);
+      card.classList.toggle(
+        "active-turn",
+        !status.is_terminal && activeTurn === p,
+      );
 
       document.getElementById(`hudAvatar${p}`).innerHTML = renderPieceSvg(
         p,
         this.visualConfig.pieceStyle,
-        this.visualConfig.colors[p]
+        this.visualConfig.colors[p],
       );
       document.getElementById(`hudName${p}`).textContent = slot.name;
       document.getElementById(`hudRole${p}`).textContent = slot.is_ai
@@ -669,22 +770,30 @@ class BreakthroughApp {
 
     const m = dec.metrics || {};
     document.getElementById("lastAgentPill").textContent = dec.agent_id;
-    document.getElementById("metricMove").textContent = dec.move?.notation || "—";
+    document.getElementById("metricMove").textContent =
+      dec.move?.notation || "—";
     document.getElementById("metricValue").textContent =
       m.value !== null && m.value !== undefined ? String(m.value) : "—";
-    document.getElementById("metricNodes").textContent = String(m.nodes_visited ?? 0);
+    document.getElementById("metricNodes").textContent = String(
+      m.nodes_visited ?? 0,
+    );
     document.getElementById("metricTime").textContent = String(m.time_ms ?? 0);
     document.getElementById("metricPrunes").textContent = String(m.prunes ?? 0);
-    document.getElementById("metricDepth").textContent = m.depth ? String(m.depth) : "—";
+    document.getElementById("metricDepth").textContent = m.depth
+      ? String(m.depth)
+      : "—";
   }
 
   renderHistory(snapshot) {
     const list = document.getElementById("moveHistoryList");
     const history = snapshot.history || [];
-    document.getElementById("historyCount").textContent = String(history.length);
+    document.getElementById("historyCount").textContent = String(
+      history.length,
+    );
 
     if (history.length === 0) {
-      list.innerHTML = '<li class="empty-state">Aún no hay jugadas registradas.</li>';
+      list.innerHTML =
+        '<li class="empty-state">Aún no hay jugadas registradas.</li>';
       return;
     }
 
@@ -694,10 +803,10 @@ class BreakthroughApp {
         (h) => `
         <li>
           <span><strong>#${h.ply}</strong> · <span class="tag ${
-          h.player === "X" ? "tag-x" : "tag-o"
-        }">${h.player}</span> ${h.move.notation}</span>
+            h.player === "X" ? "tag-x" : "tag-o"
+          }">${h.player}</span> ${h.move.notation}</span>
           <span class="helper-text">${h.controller}</span>
-        </li>`
+        </li>`,
       )
       .join("");
   }

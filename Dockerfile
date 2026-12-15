@@ -11,6 +11,9 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 COPY ./app /code/app
 
+COPY tests ./tests
+COPY scripts ./scripts
+
 ENV PORT=8000
 EXPOSE 8000
 
