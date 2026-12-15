@@ -104,12 +104,12 @@ La función `load_position_from_payload(payload)` valida cualquier diccionario J
 
 ---
 
-## 5. Arquitectura Preparada para Agentes IA (`app/agents/`)
+## 5. Agentes IA implementados (`app/agents/`)
 
-Aún sin implementar la lógica de búsqueda ni las heurísticas (reservadas para la siguiente fase), el contrato entre el motor y los agentes ya está definido y probado:
+El registro contiene tres agentes funcionales. `RandomAgent` selecciona uniformemente una jugada legal y acepta una semilla reproducible. `MinimaxAgent` y `AlphaBetaAgent` usan la misma evaluación, perspectiva fija de X y orden lexicográfico de jugadas.
 
-### 5.1 Contrato Abstracto (`BaseAgent`)
-Todo agente futuro debe heredar de `BaseAgent` e implementar:
+### 5.1 Contrato común (`BaseAgent`)
+Los agentes implementan esta interfaz:
 ```python
 select_move(
     state: GameState,
@@ -119,19 +119,29 @@ select_move(
 ) -> DecisionResult
 ```
 
-### 5.2 Estructura de Respuesta y Métricas (`DecisionResult` y `DecisionMetrics`)
-Cada decisión de un agente devolverá:
+### 5.2 Respuesta y métricas (`DecisionResult` y `DecisionMetrics`)
+Cada decisión devuelve:
 * `move`: jugada seleccionada (`Move`).
 * `metrics`: `nodes_visited`, `prunes`, `time_ms`, `depth`, `value`, `min_distance_x`, `min_distance_o`.
 * `tree`: estructura jerárquica opcional `SearchNodeTrace` con `node_id`, `parent_id`, `move_notation`, `player_turn`, `node_type` (`ROOT`, `MAX`, `MIN`, `TERMINAL`, `CUTOFF`), `depth`, `value`, `alpha`, `beta`, `pruned`, `is_best_path`, `board_preview` y `children`.
 
-### 5.3 Registro y Stubs (`AgentRegistry` y `stubs.py`)
-`agent_registry` expone actualmente tres agentes registrados como *stubs* (`is_implemented = False`):
-1. `random` (Agente Aleatorio)
-2. `minimax` (Minimax MAX/MIN)
-3. `alphabeta` (Minimax + Poda Alfa-Beta)
+### 5.3 Agentes registrados
 
-Al invocarse en esta fase, lanzan `AgentNotImplementedError` de forma controlada. Para validar el visor gráfico antes de la Fase 2, `build_structural_tree_preview` genera un árbol estructural de hasta profundidad 2 usando únicamente los movimientos legales reales del estado actual (sin evaluación heurística).
+`agent_registry` registra las implementaciones reales:
+
+1. `random`: selección aleatoria uniforme.
+2. `minimax`: búsqueda MAX/MIN sin poda.
+3. `alphabeta`: Minimax con poda alfa-beta.
+
+Los buscadores verifican terminales antes de cortar por profundidad y evalúan desde la perspectiva fija de X. Los valores terminales dominan la evaluación no terminal. Ambos recorren las jugadas en el mismo orden y eligen determinísticamente la primera jugada con el mejor valor. No comparten caché ni añaden poda adicional.
+
+`evaluation.py` combina material, avance, movilidad, apoyo diagonal y amenaza de llegada. `stubs.py` conserva `build_structural_tree_preview`, que construye un árbol de jugadas legales hasta profundidad 2 para el visor. No realiza evaluación heurística ni reemplaza la búsqueda de los agentes.
+
+### 5.4 Exploración clásica acotada (`classical_search.py`)
+
+`run_bfs_bounded` y `run_dfs_dls_bounded` recorren el árbol de jugadas legales hasta una profundidad explícita. Devuelven total de nodos, máximo nivel alcanzado, conteo por nivel y terminales encontrados. La profundidad debe ser un entero no negativo.
+
+En un árbol de juego, BFS y DLS/DFS exploran el mismo conjunto de nodos si ambos llegan al mismo límite sin poda; cambia el orden en que los visitan. Minimax agrega niveles MAX y MIN para representar decisiones opuestas. BFS, UCS, Greedy y A* por sí solos buscan caminos de un solo agente y no modelan las respuestas adversarias.
 
 ---
 
@@ -149,14 +159,39 @@ La lógica de interfaz está dividida en módulos ES6 con responsabilidades úni
 
 ---
 
-## 7. Cobertura de Pruebas Unitarias Iniciales (`tests/test_rules_skeleton.py`)
+## 7. Pruebas (`tests/test_rules_skeleton.py`)
 
-La suite de pruebas está alineada directamente a los casos específicos de la Sección 7 del PDF y verifica automáticamente:
+La suite automatizada cubre reglas, posiciones, agentes, búsquedas, API y métricas:
 * Configuración inicial $5 \times 5$ (10 piezas por lado, 13 jugadas legales iniciales para `X`).
 * **Captura diagonal** (`test_case_diagonal_capture`).
 * **Movimiento diagonal a vacío** (`test_case_diagonal_to_empty`).
 * **Prohibición de captura recta y retroceso** — además de salto (`test_case_forbid_straight_capture_and_backward`).
 * **Victoria por llegada** (`test_case_victory_by_arrival`) y por eliminación total.
-* **Bloqueo sin acciones** (`test_case_blocked_no_actions`).
+* **Bloqueo y límite de plies** (`test_case_blocked_no_actions_rule`). El bloqueo se simula reemplazando el generador de jugadas, porque no se espera alcanzar esa condición en una partida normal sin obstáculos.
 * Integridad exacta de las **4 posiciones predefinidas** del PDF (`test_four_pdf_preset_positions`).
-* Inmutabilidad de estados entre ramas hermanas, validación JSON, vista previa estructural del árbol, registro de *stubs* y flujo completo de una sesión en `GameManager`.
+* Inmutabilidad durante las búsquedas Minimax y Alfa-Beta.
+* Equivalencia de jugada y valor de Minimax y Alfa-Beta en varias posiciones y profundidades.
+* Conteos por nivel de BFS y DLS/DFS, rechazo de profundidades negativas, reproducibilidad de RandomAgent y evaluación táctica de llegada inmediata.
+* Metadatos, creación de partida y comparación de agentes mediante `TestClient`.
+
+## 8. Experimentos reproducibles
+
+Ejecutar con Python 3.11:
+
+```bash
+python -m scripts.run_experiments
+```
+
+El script ejecuta tres mediciones por decisión y guarda su mediana. Escribe cinco archivos bajo `results/`:
+
+| Archivo | Contenido |
+|---|---|
+| `exp1_minimax_vs_alphabeta.csv` | Tablero estándar y cuatro posiciones, profundidades 2 y 3 cuando son no terminales, jugada, valor, nodos, podas, reducción y tiempo. |
+| `exp2_partidas_vs_random.csv` | Veinte partidas a profundidad 2, diez por buscador, cinco por lado, con semilla y resultado. |
+| `exp2_resumen_vs_random.csv` | Victorias, empates y derrotas por buscador. |
+| `exp3_metrica_particular.csv` | Escenario de llegada contra captura y carrera de peones a profundidad 2 y 3. |
+| `exp4_busqueda_clasica_vs_minimax.csv` | BFS, DLS/DFS y Minimax a profundidad 2 y 3, con nodos visitados por nivel para la búsqueda clásica. |
+
+En los resultados incluidos, ambos buscadores ganaron las diez partidas registradas contra Random. Esto describe las semillas y configuración de profundidad usadas, no una tasa garantizada. En la posición táctica, ambos eligen la llegada inmediata a profundidad 2. A profundidad 3 seleccionan una captura que todavía conserva valor terminal ganador dentro del horizonte; esto debe explicarse al presentar la métrica particular.
+
+Los archivos CSV son resultados generados y pueden reemplazarse al volver a ejecutar el script.

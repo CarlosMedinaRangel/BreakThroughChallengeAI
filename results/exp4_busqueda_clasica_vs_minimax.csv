@@ -1,0 +1,7 @@
+algoritmo,profundidad_max,nodos_nivel_0,nodos_nivel_1,nodos_nivel_2,nodos_nivel_3,total_nodos_visitados
+BFS,2,1,13,156,0,170
+DLS/DFS,2,1,13,156,0,170
+Minimax (llamadas recursivas),2,1,-,-,-,170
+BFS,3,1,13,156,1924,2094
+DLS/DFS,3,1,13,156,1924,2094
+Minimax (llamadas recursivas),3,1,-,-,-,2094

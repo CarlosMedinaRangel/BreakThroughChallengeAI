@@ -1,0 +1,9 @@
+escenario_id,escenario,profundidad,agente,jugada,es_captura,es_llegada,valor,nodos,podas,tiempo_mediana_ms,dist_X_antes,dist_O_antes,dist_X_despues,dist_O_despues
+llegada_vs_captura,Prioridad llegada inmediata vs captura,2,minimax,B4-A5,False,True,1000000.0,48,0,2.8474,1,1,0,1
+llegada_vs_captura,Prioridad llegada inmediata vs captura,2,alphabeta,B4-A5,False,True,1000000.0,26,3,1.3967,1,1,0,1
+llegada_vs_captura,Prioridad llegada inmediata vs captura,3,minimax,A1xB2,True,False,1000000.0,255,0,12.9691,1,1,1,2
+llegada_vs_captura,Prioridad llegada inmediata vs captura,3,alphabeta,A1xB2,True,False,1000000.0,73,14,4.0963,1,1,1,2
+carrera_peones,Carrera entre peones (dist X=2 vs dist O=2),2,minimax,C3-B4,False,False,0.0,12,0,0.5539,2,2,1,2
+carrera_peones,Carrera entre peones (dist X=2 vs dist O=2),2,alphabeta,C3-B4,False,False,0.0,8,2,0.3654,2,2,1,2
+carrera_peones,Carrera entre peones (dist X=2 vs dist O=2),3,minimax,C3-B4,False,False,1000000.0,39,0,0.794,2,2,1,2
+carrera_peones,Carrera entre peones (dist X=2 vs dist O=2),3,alphabeta,C3-B4,False,False,1000000.0,19,4,0.4247,2,2,1,2
