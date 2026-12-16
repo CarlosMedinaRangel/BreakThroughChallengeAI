@@ -40,7 +40,7 @@ class LoadPositionRequest(BaseModel):
 
 
 class CompareAgentsRequest(BaseModel):
-    agent_ids: list[str] = Field(default_factory=lambda: ["minimax", "alphabeta"])
+    agent_ids: list[str] = Field(default_factory=lambda: ["minimax", "alphabeta"], min_length=1)
     depth: int = Field(default=2, ge=1, le=5)
     record_tree: bool = True
 

@@ -8,7 +8,6 @@ from app.agents.alpha_beta import AlphaBetaAgent
 from app.agents.base import BaseAgent
 from app.agents.minimax import MinimaxAgent
 from app.agents.random_agent import RandomAgent
-from app.agents.stubs import MinimaxAgentStub  # temporal, ya no se usa
 
 
 class AgentRegistry:

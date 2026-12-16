@@ -169,7 +169,7 @@ def run_exp2_matches_vs_random(depth: int = 2) -> tuple[list[dict], list[dict]]:
                         "semilla": seed,
                         "resultado": res_label,
                         "ganador": outcome["winner"] or "NINGUNO",
-                        "motivo": outcome["reason"],
+                        "motivo": outcome["reason"].value if hasattr(outcome["reason"], "value") else outcome["reason"],
                         "plies": outcome["plies"],
                     }
                 )
@@ -264,7 +264,7 @@ def run_exp4_classical_vs_minimax() -> list[dict]:
                 "nodos_nivel_1": "-",
                 "nodos_nivel_2": "-",
                 "nodos_nivel_3": "-",
-                "total_nodos_visitados": mm.metrics.nodes_visited + 1,
+                "total_nodos_visitados": mm.metrics.nodes_visited,
             }
         )
     return rows

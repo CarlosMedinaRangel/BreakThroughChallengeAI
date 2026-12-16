@@ -186,10 +186,7 @@ class BreakthroughApp {
 
   populateAgentSelects(agents) {
     const html = agents
-      .map((a) => {
-        const badge = a.is_implemented ? "" : " (Fase 2)";
-        return `<option value="${a.agent_id}">${a.display_name}${badge}</option>`;
-      })
+      .map((a) => `<option value="${a.agent_id}">${a.display_name}</option>`)
       .join("");
 
     const selX = document.getElementById("agentSelectX");
@@ -198,6 +195,21 @@ class BreakthroughApp {
     selO.innerHTML = html;
     selX.value = "minimax";
     selO.value = "alphabeta";
+    this.syncDepthSelectors();
+  }
+
+  syncDepthSelectors() {
+    for (const side of ["X", "O"]) {
+      const agentEl = document.getElementById(`agentSelect${side}`);
+      const depthEl = document.getElementById(`depthSelect${side}`);
+      if (!agentEl || !depthEl) continue;
+      const metaAgent = this.meta?.agents?.find((a) => a.agent_id === agentEl.value);
+      const supportsDepth = metaAgent ? metaAgent.supports_depth : agentEl.value !== "random";
+      depthEl.disabled = !supportsDepth;
+      depthEl.title = supportsDepth
+        ? "Profundidad de búsqueda (plies)"
+        : "El agente aleatorio no utiliza profundidad de búsqueda";
+    }
   }
 
   populatePresetSelect(presets) {
@@ -228,6 +240,12 @@ class BreakthroughApp {
   bindStaticControls() {
     document.getElementById("modeSelect").addEventListener("change", () => {
       this.updateModeVisibility();
+    });
+    document.getElementById("agentSelectX").addEventListener("change", () => {
+      this.syncDepthSelectors();
+    });
+    document.getElementById("agentSelectO").addEventListener("change", () => {
+      this.syncDepthSelectors();
     });
 
     document
@@ -633,15 +651,44 @@ class BreakthroughApp {
         depth,
         record_tree: true,
       });
+      const mmRes = res.results.find((r) => r.agent_id === "minimax");
+      const abRes = res.results.find((r) => r.agent_id === "alphabeta");
+      let reductionHtml = "";
+      if (mmRes?.metrics?.nodes_visited > 0 && abRes?.metrics) {
+        const pct = (
+          100 *
+          (1 - abRes.metrics.nodes_visited / mmRes.metrics.nodes_visited)
+        ).toFixed(2);
+        reductionHtml = `<div><strong>Reducción de nodos α-β:</strong> ${pct}% (${mmRes.metrics.nodes_visited} → ${abRes.metrics.nodes_visited})</div>`;
+      }
+
       const lines = res.results.map((r) => {
         if (r.implemented === false) {
           return `<div><strong>${r.agent_id}:</strong> ${r.message}</div>`;
+        }
+        if (r.tree) {
+          this.treeViewer.ingestThoughtStep(
+            {
+              label: `Comp. ${r.agent_id} (d=${res.depth})`,
+              agentId: r.agent_id,
+              player: res.turn,
+              ply: this.snapshot?.state?.ply_count ?? 0,
+              moveNotation: r.move?.notation || "—",
+              nodesVisited: r.metrics.nodes_visited ?? 0,
+              prunes: r.metrics.prunes ?? 0,
+              depth: r.metrics.depth ?? res.depth,
+              value: r.metrics.value ?? null,
+              tree: r.tree,
+            },
+            true,
+          );
         }
         return `<div><strong>${r.agent_id}:</strong> jugada <code>${r.move?.notation}</code> · valor ${r.metrics.value} · nodos ${r.metrics.nodes_visited} · podas ${r.metrics.prunes} · ${r.metrics.time_ms} ms</div>`;
       });
       box.innerHTML = `
         <div><strong>${res.position_name}</strong> (Turno ${res.turn}, Prof. ${res.depth})</div>
         <div>Dist. meta X: ${res.min_distance_x ?? "—"} | Dist. meta O: ${res.min_distance_o ?? "—"}</div>
+        ${reductionHtml}
         <div style="margin-top:6px;">${lines.join("")}</div>
       `;
     } catch (err) {
@@ -827,5 +874,4 @@ class BreakthroughApp {
 document.addEventListener("DOMContentLoaded", () => {
   const app = new BreakthroughApp();
   app.init();
-  window.app = app;
 });

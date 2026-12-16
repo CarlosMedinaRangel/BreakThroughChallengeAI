@@ -31,8 +31,6 @@ class AlphaBetaAgent(BaseAgent):
     ) -> DecisionResult:
         """Devuelve la mejor jugada según Minimax con poda alfa-beta."""
         t0 = time.perf_counter()
-        nodes = [0]
-        prunes = [0]
         depth = max(1, int(depth))
 
         legal_moves = sorted(get_legal_moves(state))
@@ -46,9 +44,13 @@ class AlphaBetaAgent(BaseAgent):
                 notes="Sin movimientos legales (estado terminal o bloqueado).",
             )
 
+        # Contamos el nodo raíz (llamada inicial = 1) + todas las llamadas recursivas
+        nodes = [1]
+        prunes = [0]
+        node_counter = [0]
         maximizing = state.turn == PLAYER_X
         root_node: SearchNodeTrace | None = (
-            self._build_root_trace(state) if record_tree else None
+            self._build_root_trace(state, node_counter) if record_tree else None
         )
 
         alpha = float("-inf")
@@ -65,6 +67,7 @@ class AlphaBetaAgent(BaseAgent):
                     parent_id=root_node.node_id,
                     move_note=move.to_notation(),
                     depth=1,
+                    node_counter=node_counter,
                 )
                 root_node.children.append(child_node)
 
@@ -78,6 +81,7 @@ class AlphaBetaAgent(BaseAgent):
                 prunes=prunes,
                 level=1,
                 trace_node=child_node,
+                node_counter=node_counter,
             )
 
             if (maximizing and value > best_value) or (
@@ -116,30 +120,36 @@ class AlphaBetaAgent(BaseAgent):
         prunes: list[int],
         level: int,
         trace_node: SearchNodeTrace | None,
+        node_counter: list[int],
     ) -> float:
         """Recursión alfa-beta. Toda llamada cuenta como un nodo."""
         nodes[0] += 1
 
         status = evaluate_terminal(state)
         if status.is_terminal:
-            value = self._terminal_value(status, state)
-
+            value = self._terminal_value(status, state, depth)
             if trace_node is not None:
                 trace_node.value = value
-
+                trace_node.alpha = alpha
+                trace_node.beta = beta
             return value
 
         if depth == 0:
             value = evaluate_state(state)
-
             if trace_node is not None:
                 trace_node.value = value
-
+                trace_node.alpha = alpha
+                trace_node.beta = beta
             return value
 
         legal_moves = sorted(get_legal_moves(state))
         if not legal_moves:
-            return self._terminal_value(evaluate_terminal(state), state)
+            value = self._terminal_value(evaluate_terminal(state), state, depth)
+            if trace_node is not None:
+                trace_node.value = value
+                trace_node.alpha = alpha
+                trace_node.beta = beta
+            return value
 
         best = float("-inf") if maximizing else float("inf")
 
@@ -152,6 +162,7 @@ class AlphaBetaAgent(BaseAgent):
                     parent_id=trace_node.node_id,
                     move_note=move.to_notation(),
                     depth=level + 1,
+                    node_counter=node_counter,
                 )
                 trace_node.children.append(child_node)
 
@@ -165,6 +176,7 @@ class AlphaBetaAgent(BaseAgent):
                 prunes=prunes,
                 level=level + 1,
                 trace_node=child_node,
+                node_counter=node_counter,
             )
 
             if maximizing:
@@ -186,6 +198,7 @@ class AlphaBetaAgent(BaseAgent):
                         alpha=alpha,
                         beta=beta,
                         level=level,
+                        node_counter=node_counter,
                     )
                 break
 
@@ -204,6 +217,7 @@ class AlphaBetaAgent(BaseAgent):
         alpha: float,
         beta: float,
         level: int,
+        node_counter: list[int],
     ) -> None:
         """Añade nodos fantasma marcados como podados para que el visor los muestre."""
         for skipped in pending_moves:
@@ -213,20 +227,24 @@ class AlphaBetaAgent(BaseAgent):
                 parent_id=parent_node.node_id,
                 move_note=skipped.to_notation(),
                 depth=level + 1,
+                node_counter=node_counter,
             )
             pruned_node.pruned = True
             pruned_node.alpha = alpha
             pruned_node.beta = beta
             parent_node.children.append(pruned_node)
 
-    def _terminal_value(self, status, state: GameState) -> float:
-        """Valor terminal dominante desde la perspectiva de X."""
+    def _terminal_value(self, status, state: GameState, depth_remaining: int) -> float:
+        """Valor terminal dominante desde la perspectiva fija de X.
+
+        Idéntico a MinimaxAgent para garantizar igualdad exacta de valores y jugadas.
+        """
         if status.is_draw:
             return 0.0
         if status.winner == PLAYER_X:
-            return TERMINAL_VALUE
+            return TERMINAL_VALUE + depth_remaining
         if status.winner is not None:
-            return -TERMINAL_VALUE
+            return -(TERMINAL_VALUE + depth_remaining)
         return evaluate_state(state)
 
     def _build_metrics(
@@ -248,13 +266,13 @@ class AlphaBetaAgent(BaseAgent):
             min_distance_o=state.min_distance_to_goal(PLAYER_O),
         )
 
-    def _build_root_trace(self, state: GameState) -> SearchNodeTrace:
-        self._node_counter = 0
+    def _build_root_trace(self, state: GameState, node_counter: list[int]) -> SearchNodeTrace:
         return self._new_trace_node(
             state=state,
             parent_id=None,
             move_note=None,
             depth=0,
+            node_counter=node_counter,
             node_type="ROOT",
         )
 
@@ -264,11 +282,10 @@ class AlphaBetaAgent(BaseAgent):
         parent_id: str | None,
         move_note: str | None,
         depth: int,
+        node_counter: list[int],
         node_type: str | None = None,
     ) -> SearchNodeTrace:
-        if not hasattr(self, "_node_counter"):
-            self._node_counter = 0
-        self._node_counter += 1
+        node_counter[0] += 1
 
         status = evaluate_terminal(state)
         if node_type is None:
@@ -280,7 +297,7 @@ class AlphaBetaAgent(BaseAgent):
                 node_type = "MIN"
 
         return SearchNodeTrace(
-            node_id=f"n{self._node_counter}",
+            node_id=f"n{node_counter[0]}",
             parent_id=parent_id,
             move_notation=move_note,
             player_turn=state.turn,
@@ -298,9 +315,33 @@ class AlphaBetaAgent(BaseAgent):
     def _mark_best_path(self, root: SearchNodeTrace, best_move: Move | None) -> None:
         if best_move is None:
             return
-        notation = best_move.to_notation()
+
         root.is_best_path = True
-        for child in root.children:
-            if child.move_notation == notation:
-                child.is_best_path = True
+        notation = best_move.to_notation()
+
+        current = next(
+            (
+                child
+                for child in root.children
+                if child.move_notation == notation and not child.pruned
+            ),
+            None,
+        )
+
+        while current is not None:
+            current.is_best_path = True
+
+            children = [
+                child
+                for child in current.children
+                if not child.pruned and child.value is not None
+            ]
+            if not children:
+                break
+
+            if current.node_type == "MAX":
+                current = max(children, key=lambda child: child.value)
+            elif current.node_type == "MIN":
+                current = min(children, key=lambda child: child.value)
+            else:
                 break

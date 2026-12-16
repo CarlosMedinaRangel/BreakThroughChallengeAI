@@ -1,12 +1,13 @@
 """Contratos base para agentes IA, métricas de decisión y trazas del árbol de búsqueda.
 
-Esta capa define exactamente la interfaz que implementarán los agentes Aleatorio,
-Minimax y Minimax con Poda Alfa-Beta en la siguiente fase, permitiendo que el motor
-de juego, la API y el visor gráfico del árbol ya funcionen de forma desacoplada.
+Esta capa define la interfaz implementada por los agentes Aleatorio, Minimax y
+Minimax con Poda Alfa-Beta, manteniendo el motor de juego, la API y el visor
+gráfico completamente desacoplados.
 """
 
 from __future__ import annotations
 
+import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
@@ -15,7 +16,18 @@ from app.core.models import GameState, Move
 
 
 class AgentNotImplementedError(NotImplementedError):
-    """Se lanza cuando se invoca un agente cuyo algoritmo está reservado para la Fase 2."""
+    """Se lanza cuando se invoca un agente que aún no dispone de implementación."""
+
+
+def _serialize_bound(val: float | None) -> float | str | None:
+    """Convierte cotas flotantes (±inf / nan) a valores seguros para JSON estricto."""
+    if val is None:
+        return None
+    if math.isinf(val):
+        return "+∞" if val > 0 else "-∞"
+    if math.isnan(val):
+        return None
+    return round(val, 4)
 
 
 @dataclass
@@ -44,9 +56,9 @@ class SearchNodeTrace:
             "player_turn": self.player_turn,
             "node_type": self.node_type,
             "depth": self.depth,
-            "value": self.value,
-            "alpha": self.alpha,
-            "beta": self.beta,
+            "value": _serialize_bound(self.value),
+            "alpha": _serialize_bound(self.alpha),
+            "beta": _serialize_bound(self.beta),
             "pruned": self.pruned,
             "is_best_path": self.is_best_path,
             "board_preview": self.board_preview,
@@ -72,7 +84,7 @@ class DecisionMetrics:
             "prunes": self.prunes,
             "time_ms": round(self.time_ms, 3),
             "depth": self.depth,
-            "value": self.value,
+            "value": _serialize_bound(self.value),
             "min_distance_x": self.min_distance_x,
             "min_distance_o": self.min_distance_o,
         }

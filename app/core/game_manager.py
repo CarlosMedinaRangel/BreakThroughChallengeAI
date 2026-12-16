@@ -270,7 +270,7 @@ class GameManager:
         decision = agent.select_move(
             state=session.current_state,
             depth=slot.depth,
-            seed=slot.seed,
+            seed=(slot.seed + session.current_state.ply_count) if slot.seed is not None else None,
             record_tree=record_tree,
         )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0

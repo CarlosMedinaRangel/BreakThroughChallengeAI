@@ -159,10 +159,6 @@
             Has elegido colores muy parecidos para ambos jugadores.
           </div>
 
-          <div id="aiControlsRow" class="ai-controls hidden">
-            <button id="btnStepAI" class="btn btn-accent btn-sm" type="button">⚡ Ejecutar jugada IA</button>
-            <button id="btnToggleAutoAI" class="btn btn-secondary btn-sm" type="button">▶ Auto IA vs IA</button>
-          </div>
         </section>
 
         <!-- Posiciones guardadas y comparación (Solo las 4 del PDF + tablero estándar + JSON) -->
@@ -223,6 +219,11 @@
           <span class="meta-chip">Ply: <strong id="plyCounter">0</strong></span>
           <span class="meta-chip">Jugadas legales: <strong id="legalCount">0</strong></span>
         </div>
+      </div>
+
+      <div id="aiControlsRow" class="ai-controls hidden">
+        <button id="btnStepAI" class="btn btn-accent btn-sm" type="button">⚡ Ejecutar jugada IA</button>
+        <button id="btnToggleAutoAI" class="btn btn-secondary btn-sm" type="button">▶ Auto IA vs IA</button>
       </div>
 
       <div class="players-hud">
@@ -484,7 +485,7 @@
             <div id="treeEmptyState" class="tree-empty">
               <p>Aún no hay ningún árbol cargado.</p>
               <p class="helper-text">
-                Inicia una partida y pulsa <strong>"Vista previa estructural"</strong> para inspeccionar las ramas legales del tablero actual, o juega contra la IA en la Fase 2.
+                Inicia una partida y pulsa <strong>"Vista previa estructural"</strong> para inspeccionar las ramas legales del tablero actual, o ejecuta una jugada de IA / comparativa para analizar su árbol de búsqueda.
               </p>
             </div>
             <svg id="treeSvg" class="tree-svg"></svg>

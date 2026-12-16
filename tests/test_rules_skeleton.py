@@ -6,11 +6,13 @@ Cubre:
 2. Las 4 posiciones predefinidas del PDF y carga JSON.
 3. Inmutabilidad estructural entre ramas hermanas y durante búsquedas profundas.
 4. Equivalencia determinista entre Minimax y Alfa-Beta en múltiples posiciones y profundidades,
-   conteo de podas, trazas de árbol, reproducibilidad de RandomAgent y flujo de API.
+   prioridad táctica en profundidades 2 y 3, conteo de nodos raíz, serialización JSON estricta,
+   ruta óptima completa en trazas de árbol, reproducibilidad de RandomAgent y flujo de API.
 """
 
 from __future__ import annotations
 
+import json
 import unittest
 from unittest.mock import patch
 
@@ -115,14 +117,7 @@ class TestBreakthroughRules(unittest.TestCase):
         self.assertEqual(get_legal_moves(next_state), [])
 
     def test_case_blocked_no_actions_rule(self) -> None:
-        """Caso específico PDF: Bloqueo sin acciones legales y límite de plies.
-
-        En una posición no terminal, una pieza propia más avanzada no tiene piezas
-        aliadas en su siguiente fila. Al menos una diagonal dentro del tablero queda
-        vacía o captura rival, por lo que el bloqueo no se espera en una partida normal.
-        Se simula el generador vacío para cubrir `OPPONENT_BLOCKED` y también se prueba
-        la terminación por `DRAW_TURN_LIMIT`.
-        """
+        """Caso específico PDF: Bloqueo sin acciones legales y límite de plies."""
         board = [
             [".", ".", ".", ".", "."],
             ["X", ".", ".", ".", "."],
@@ -205,15 +200,17 @@ class TestBreakthroughRules(unittest.TestCase):
 
 
 class TestBreakthroughAgents(unittest.TestCase):
-    def test_classical_search_node_counts_by_level(self) -> None:
+    def test_classical_search_node_counts_by_level_and_minimax_parity(self) -> None:
         state = create_initial_state()
         bfs = run_bfs_bounded(state, max_depth=2)
         dls = run_dfs_dls_bounded(state, max_depth=2)
+        mm = agent_registry.get("minimax").select_move(state, depth=2)
 
         self.assertEqual(bfs.nodes_by_level, {0: 1, 1: 13, 2: 156})
         self.assertEqual(dls.nodes_by_level, bfs.nodes_by_level)
         self.assertEqual(bfs.total_nodes, 170)
         self.assertEqual(dls.total_nodes, 170)
+        self.assertEqual(mm.metrics.nodes_visited, 170)
         self.assertEqual(bfs.max_depth, 2)
 
     def test_classical_search_rejects_negative_depth(self) -> None:
@@ -261,14 +258,42 @@ class TestBreakthroughAgents(unittest.TestCase):
                     self.assertEqual(mm.metrics.prunes, 0)
                     self.assertIsNotNone(mm.tree)
                     self.assertIsNotNone(ab.tree)
+                    # Serialización JSON estricta (sin +/-Infinity ni NaN)
+                    json.dumps(mm.to_dict(), allow_nan=False)
+                    json.dumps(ab.to_dict(), allow_nan=False)
 
-    def test_tactical_position_prioritizes_immediate_win_over_capture(self) -> None:
+    def test_tactical_position_prioritizes_immediate_win_over_capture_depths_2_and_3(self) -> None:
         """Métrica particular: ambos buscadores priorizan coronar en fila 5 frente a capturar."""
         tactical_state = PRESET_POSITIONS["pos_2_tactica"].to_state()
-        for agent_id in ("minimax", "alphabeta"):
-            res = agent_registry.get(agent_id).select_move(tactical_state, depth=2)
-            self.assertEqual(res.move.to_row, 4)
-            self.assertEqual(res.metrics.value, 1_000_000.0)
+        for depth in (2, 3):
+            for agent_id in ("minimax", "alphabeta"):
+                with self.subTest(agent=agent_id, depth=depth):
+                    res = agent_registry.get(agent_id).select_move(tactical_state, depth=depth)
+                    self.assertEqual(res.move.to_row, 4)
+                    self.assertFalse(res.move.is_capture)
+                    self.assertGreater(res.metrics.value, 1_000_000.0)
+
+    def test_alphabeta_best_path_reaches_search_depth_and_is_stateless(self) -> None:
+        """Verifica que la ruta óptima en Alfa-Beta baja más allá de nivel 1 y no retiene estado."""
+        state = create_initial_state()
+        ab = agent_registry.get("alphabeta")
+        res1 = ab.select_move(state, depth=2, record_tree=True)
+        res2 = ab.select_move(state, depth=2, record_tree=True)
+
+        self.assertEqual(res1.tree.node_id, "n1")
+        self.assertEqual(res2.tree.node_id, "n1")
+
+        # Seguir la cadena is_best_path hasta profundidad 2
+        depth_reached = 0
+        node = res1.tree
+        while True:
+            self.assertTrue(node.is_best_path)
+            next_best = next((c for c in node.children if c.is_best_path), None)
+            if next_best is None:
+                break
+            node = next_best
+            depth_reached += 1
+        self.assertEqual(depth_reached, 2)
 
     def test_agents_on_terminal_state_return_none_move(self) -> None:
         """En estado terminal ningún agente intenta mover y se mantiene el estado intacto."""
@@ -325,14 +350,32 @@ class TestBreakthroughAgents(unittest.TestCase):
         self.assertEqual(create_resp.status_code, 200)
         sid = create_resp.json()["session_id"]
 
+        # Probar comparación CON record_tree=True (verifica serialización JSON de cotas ±∞)
         cmp_resp = client.post(
             f"/api/game/{sid}/compare",
-            json={"agent_ids": ["minimax", "alphabeta"], "depth": 2, "record_tree": False},
+            json={"agent_ids": ["minimax", "alphabeta"], "depth": 2, "record_tree": True},
         )
         self.assertEqual(cmp_resp.status_code, 200)
         results = cmp_resp.json()["results"]
         self.assertEqual(len(results), 2)
         self.assertEqual(results[0]["move"]["notation"], results[1]["move"]["notation"])
+        self.assertIsNotNone(results[1]["tree"])
+
+        # Probar turno humano + respuesta Alfa-Beta con árbol activado
+        mv = create_resp.json()["legal_moves"][0]
+        move_resp = client.post(
+            f"/api/game/{sid}/move",
+            json={
+                "from_row": mv["from_row"],
+                "from_col": mv["from_col"],
+                "to_row": mv["to_row"],
+                "to_col": mv["to_col"],
+            },
+        )
+        self.assertEqual(move_resp.status_code, 200)
+        ai_resp = client.post(f"/api/game/{sid}/ai-move", json={"record_tree": True})
+        self.assertEqual(ai_resp.status_code, 200)
+        self.assertIsNotNone(ai_resp.json()["last_decision"]["tree"])
 
 
 if __name__ == "__main__":
