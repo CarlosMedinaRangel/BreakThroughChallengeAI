@@ -8,7 +8,11 @@ from app.agents.base import BaseAgent, DecisionMetrics, DecisionResult, SearchNo
 from app.agents.evaluation import TERMINAL_VALUE, evaluate_state
 from app.core.constants import PLAYER_O, PLAYER_X
 from app.core.models import GameState, Move
-from app.core.rules import apply_move, evaluate_terminal, get_legal_moves
+from app.core.rules import (
+    apply_move_unchecked,
+    evaluate_terminal_and_moves,
+    evaluate_terminal_fast,
+)
 
 
 class MinimaxAgent(BaseAgent):
@@ -33,8 +37,8 @@ class MinimaxAgent(BaseAgent):
         t0 = time.perf_counter()
         depth = max(1, int(depth))
 
-        legal_moves = sorted(get_legal_moves(state))
-        if not legal_moves:
+        status, legal_moves = evaluate_terminal_and_moves(state)
+        if status.is_terminal or not legal_moves:
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
             return DecisionResult(
                 agent_id=self.agent_id,
@@ -44,7 +48,6 @@ class MinimaxAgent(BaseAgent):
                 notes="Sin movimientos legales (estado terminal o bloqueado).",
             )
 
-        # Contamos el nodo raíz (llamada inicial = 1) + todas las llamadas recursivas
         nodes = [1]
         node_counter = [0]
         maximizing = state.turn == PLAYER_X
@@ -55,10 +58,22 @@ class MinimaxAgent(BaseAgent):
         best_value = float("-inf") if maximizing else float("inf")
         best_move: Move | None = None
 
-        for move in legal_moves:
-            child_state = apply_move(state, move)
-            child_node: SearchNodeTrace | None = None
-            if record_tree and root_node is not None:
+        if not record_tree:
+            for move in legal_moves:
+                child_state = apply_move_unchecked(state, move)
+                value = self._minimax_fast(
+                    state=child_state,
+                    depth=depth - 1,
+                    maximizing=not maximizing,
+                    nodes=nodes,
+                )
+                if (maximizing and value > best_value) or (
+                    not maximizing and value < best_value
+                ):
+                    best_value, best_move = value, move
+        else:
+            for move in legal_moves:
+                child_state = apply_move_unchecked(state, move)
                 child_node = self._new_trace_node(
                     state=child_state,
                     parent_id=root_node.node_id,
@@ -68,22 +83,20 @@ class MinimaxAgent(BaseAgent):
                 )
                 root_node.children.append(child_node)
 
-            value = self._minimax(
-                state=child_state,
-                depth=depth - 1,
-                maximizing=not maximizing,
-                nodes=nodes,
-                level=1,
-                trace_node=child_node,
-                node_counter=node_counter,
-            )
+                value = self._minimax_traced(
+                    state=child_state,
+                    depth=depth - 1,
+                    maximizing=not maximizing,
+                    nodes=nodes,
+                    level=1,
+                    trace_node=child_node,
+                    node_counter=node_counter,
+                )
+                if (maximizing and value > best_value) or (
+                    not maximizing and value < best_value
+                ):
+                    best_value, best_move = value, move
 
-            if (maximizing and value > best_value) or (
-                not maximizing and value < best_value
-            ):
-                best_value, best_move = value, move
-
-        if record_tree and root_node is not None:
             root_node.value = best_value
             self._mark_best_path(root_node, best_move)
 
@@ -96,80 +109,114 @@ class MinimaxAgent(BaseAgent):
             notes="Minimax puro con desempate por orden lexicográfico de movimientos.",
         )
 
-    def _minimax(
+    def _minimax_fast(
+        self,
+        state: GameState,
+        depth: int,
+        maximizing: bool,
+        nodes: list[int],
+    ) -> float:
+        """Recursión Minimax optimizada sin construcción de trazas."""
+        nodes[0] += 1
+
+        if depth == 0:
+            status = evaluate_terminal_fast(state)
+            if status.is_terminal:
+                return self._terminal_value(status, state, 0)
+            return evaluate_state(state)
+
+        status, legal_moves = evaluate_terminal_and_moves(state)
+        if status.is_terminal:
+            return self._terminal_value(status, state, depth)
+
+        next_depth = depth - 1
+        next_max = not maximizing
+        if maximizing:
+            best = float("-inf")
+            for move in legal_moves:
+                val = self._minimax_fast(
+                    apply_move_unchecked(state, move), next_depth, next_max, nodes
+                )
+                if val > best:
+                    best = val
+            return best
+        else:
+            best = float("inf")
+            for move in legal_moves:
+                val = self._minimax_fast(
+                    apply_move_unchecked(state, move), next_depth, next_max, nodes
+                )
+                if val < best:
+                    best = val
+            return best
+
+    def _minimax_traced(
         self,
         state: GameState,
         depth: int,
         maximizing: bool,
         nodes: list[int],
         level: int,
-        trace_node: SearchNodeTrace | None,
+        trace_node: SearchNodeTrace,
         node_counter: list[int],
     ) -> float:
-        """Recursión Minimax. Toda llamada cuenta como un nodo."""
+        """Recursión Minimax con registro completo de trazas para el visor gráfico."""
         nodes[0] += 1
 
-        status = evaluate_terminal(state)
-        if status.is_terminal:
-            value = self._terminal_value(status, state, depth)
-            if trace_node is not None:
-                trace_node.value = value
-            return value
-
         if depth == 0:
-            value = evaluate_state(state)
-            if trace_node is not None:
-                trace_node.value = value
+            status = evaluate_terminal_fast(state)
+            if status.is_terminal:
+                trace_node.node_type = "TERMINAL"
+                value = self._terminal_value(status, state, 0)
+            else:
+                value = evaluate_state(state)
+            trace_node.value = value
             return value
 
-        legal_moves = sorted(get_legal_moves(state))
-        if not legal_moves:
-            value = self._terminal_value(evaluate_terminal(state), state, depth)
-            if trace_node is not None:
-                trace_node.value = value
+        status, legal_moves = evaluate_terminal_and_moves(state)
+        if status.is_terminal:
+            trace_node.node_type = "TERMINAL"
+            value = self._terminal_value(status, state, depth)
+            trace_node.value = value
             return value
 
         best = float("-inf") if maximizing else float("inf")
+        next_depth = depth - 1
+        next_level = level + 1
 
         for move in legal_moves:
-            child_state = apply_move(state, move)
-            child_node: SearchNodeTrace | None = None
-            if trace_node is not None:
-                child_node = self._new_trace_node(
-                    state=child_state,
-                    parent_id=trace_node.node_id,
-                    move_note=move.to_notation(),
-                    depth=level + 1,
-                    node_counter=node_counter,
-                )
-                trace_node.children.append(child_node)
-
-            value = self._minimax(
+            child_state = apply_move_unchecked(state, move)
+            child_node = self._new_trace_node(
                 state=child_state,
-                depth=depth - 1,
+                parent_id=trace_node.node_id,
+                move_note=move.to_notation(),
+                depth=next_level,
+                node_counter=node_counter,
+            )
+            trace_node.children.append(child_node)
+
+            value = self._minimax_traced(
+                state=child_state,
+                depth=next_depth,
                 maximizing=not maximizing,
                 nodes=nodes,
-                level=level + 1,
+                level=next_level,
                 trace_node=child_node,
                 node_counter=node_counter,
             )
 
             if maximizing:
-                best = max(best, value)
+                if value > best:
+                    best = value
             else:
-                best = min(best, value)
+                if value < best:
+                    best = value
 
-        if trace_node is not None:
-            trace_node.value = best
-
+        trace_node.value = best
         return best
 
     def _terminal_value(self, status, state: GameState, depth_remaining: int) -> float:
-        """Valor terminal dominante desde la perspectiva fija de X.
-
-        Bonifica con `depth_remaining` las victorias más rápidas (llegada inmediata
-        siempre supera a una victoria en turnos posteriores) y retrasa derrotas.
-        """
+        """Valor terminal dominante desde la perspectiva fija de X."""
         if status.is_draw:
             return 0.0
         if status.winner == PLAYER_X:
@@ -217,15 +264,8 @@ class MinimaxAgent(BaseAgent):
         node_type: str | None = None,
     ) -> SearchNodeTrace:
         node_counter[0] += 1
-
-        status = evaluate_terminal(state)
         if node_type is None:
-            if status.is_terminal:
-                node_type = "TERMINAL"
-            elif state.turn == PLAYER_X:
-                node_type = "MAX"
-            else:
-                node_type = "MIN"
+            node_type = "MAX" if state.turn == PLAYER_X else "MIN"
 
         return SearchNodeTrace(
             node_id=f"n{node_counter[0]}",

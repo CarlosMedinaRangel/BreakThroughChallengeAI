@@ -7,7 +7,7 @@ lo aplica el buscador usando `TERMINAL_VALUE`.
 
 from __future__ import annotations
 
-from app.core.constants import BOARD_SIZE, GOAL_ROWS, PLAYER_O, PLAYER_X
+from app.core.constants import EMPTY, PLAYER_O, PLAYER_X
 from app.core.models import GameState
 
 TERMINAL_VALUE = 1_000_000.0
@@ -20,93 +20,78 @@ GOAL_THREAT_WEIGHT = 60.0
 
 
 def evaluate_state(state: GameState) -> float:
-    """Evalúa un estado no terminal desde la perspectiva fija de X (MAX)."""
-    material = _material_balance(state)
-    advance = _advance_balance(state)
-    mobility = _mobility_balance(state)
-    diagonal = _diagonal_support_balance(state)
-    threats = _goal_threat_balance(state)
+    """Evalúa un estado no terminal desde la perspectiva fija de X (MAX) en una sola pasada."""
+    board = state.board
+    r0, r1, r2, r3, r4 = board
+
+    pieces_x = 0
+    pieces_o = 0
+    adv_x = 0
+    adv_o = 0
+    mob_x = 0
+    mob_o = 0
+    sup_x = 0
+    sup_o = 0
+    thr_x = 0
+    thr_o = 0
+
+    rows = (r0, r1, r2, r3, r4)
+    for r in range(5):
+        row = rows[r]
+        prev_row = rows[r - 1] if r > 0 else None
+        next_row = rows[r + 1] if r < 4 else None
+        o_adv_val = 4 - r
+
+        for c in range(5):
+            cell = row[c]
+            if cell == EMPTY:
+                continue
+
+            if cell == PLAYER_X:
+                pieces_x += 1
+                adv_x += r
+                if r == 3:
+                    thr_x += 1
+                if prev_row is not None:
+                    if (c > 0 and prev_row[c - 1] == PLAYER_X) or (c < 4 and prev_row[c + 1] == PLAYER_X):
+                        sup_x += 1
+                if next_row is not None:
+                    if next_row[c] == EMPTY:
+                        mob_x += 1
+                    if c > 0 and next_row[c - 1] != PLAYER_X:
+                        mob_x += 1
+                    if c < 4 and next_row[c + 1] != PLAYER_X:
+                        mob_x += 1
+            else:
+                pieces_o += 1
+                adv_o += o_adv_val
+                if r == 1:
+                    thr_o += 1
+                if next_row is not None:
+                    if (c > 0 and next_row[c - 1] == PLAYER_O) or (c < 4 and next_row[c + 1] == PLAYER_O):
+                        sup_o += 1
+                if prev_row is not None:
+                    if prev_row[c] == EMPTY:
+                        mob_o += 1
+                    if c > 0 and prev_row[c - 1] != PLAYER_O:
+                        mob_o += 1
+                    if c < 4 and prev_row[c + 1] != PLAYER_O:
+                        mob_o += 1
+
+    if (
+        pieces_x == 0
+        or pieces_o == 0
+        or (PLAYER_X in r4)
+        or (PLAYER_O in r0)
+        or (state.max_plies is not None and state.ply_count >= state.max_plies)
+    ):
+        mob_x = 0
+        mob_o = 0
 
     return (
-        MATERIAL_WEIGHT * material
-        + ADVANCE_WEIGHT * advance
-        + MOBILITY_WEIGHT * mobility
-        + DIAGONAL_SUPPORT_WEIGHT * diagonal
-        + GOAL_THREAT_WEIGHT * threats
+        MATERIAL_WEIGHT * (pieces_x - pieces_o)
+        + ADVANCE_WEIGHT * (adv_x - adv_o)
+        + MOBILITY_WEIGHT * (mob_x - mob_o)
+        + DIAGONAL_SUPPORT_WEIGHT * (sup_x - sup_o)
+        + GOAL_THREAT_WEIGHT * (thr_x - thr_o)
     )
-
-
-def _material_balance(state: GameState) -> int:
-    return state.piece_count(PLAYER_X) - state.piece_count(PLAYER_O)
-
-
-def _advance_balance(state: GameState) -> int:
-    """Diferencia de avance total; cada paso acerca una pieza a su meta."""
-    return _total_advance(state, PLAYER_X) - _total_advance(state, PLAYER_O)
-
-
-def _total_advance(state: GameState, player: str) -> int:
-    goal = GOAL_ROWS[player]
-    total = 0
-    for r in range(BOARD_SIZE):
-        for c in range(BOARD_SIZE):
-            if state.board[r][c] == player:
-                total += (BOARD_SIZE - 1) - abs(goal - r)
-    return total
-
-
-def _mobility_balance(state: GameState) -> int:
-    return _mobility(state, PLAYER_X) - _mobility(state, PLAYER_O)
-
-
-def _mobility(state: GameState, player: str) -> int:
-    """Cuenta movimientos legales del jugador clonando el estado con su turno."""
-    from app.core.rules import get_legal_moves
-
-    if state.turn == player:
-        return len(get_legal_moves(state))
-    flipped = GameState(
-        board=state.board,
-        turn=player,
-        ply_count=state.ply_count,
-        max_plies=state.max_plies,
-    )
-    return len(get_legal_moves(flipped))
-
-
-def _diagonal_support_balance(state: GameState) -> int:
-    return _diagonal_support(state, PLAYER_X) - _diagonal_support(state, PLAYER_O)
-
-
-def _diagonal_support(state: GameState, player: str) -> int:
-    """Cuenta piezas apoyadas diagonalmente por una aliada en la fila de atrás."""
-    dr = 1 if player == PLAYER_X else -1
-    support = 0
-    for r in range(BOARD_SIZE):
-        for c in range(BOARD_SIZE):
-            if state.board[r][c] != player:
-                continue
-            behind = r - dr
-            if not (0 <= behind < BOARD_SIZE):
-                continue
-            for dc in (-1, 1):
-                nc = c + dc
-                if 0 <= nc < BOARD_SIZE and state.board[behind][nc] == player:
-                    support += 1
-                    break
-    return support
-
-
-def _goal_threat_balance(state: GameState) -> int:
-    return _goal_threats(state, PLAYER_X) - _goal_threats(state, PLAYER_O)
-
-
-def _goal_threats(state: GameState, player: str) -> int:
-    """Cuenta piezas a un paso de alcanzar su fila meta."""
-    goal = GOAL_ROWS[player]
-    threats = 0
-    for r in range(BOARD_SIZE):
-        for c in range(BOARD_SIZE):
-            if state.board[r][c] == player and abs(goal - r) == 1:
-                threats += 1
-    return threats

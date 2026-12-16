@@ -39,9 +39,17 @@ class LoadPositionRequest(BaseModel):
     custom_position: dict[str, Any] | None = None
 
 
+class CompareEntrySchema(BaseModel):
+    agent_id: str = Field(description="Identificador del agente registrado (ej. minimax, alphabeta, random)")
+    depth: int = Field(default=2, ge=1, le=5)
+    seed: int | None = None
+    label: str | None = Field(default=None, max_length=48)
+
+
 class CompareAgentsRequest(BaseModel):
     agent_ids: list[str] = Field(default_factory=lambda: ["minimax", "alphabeta"], min_length=1)
     depth: int = Field(default=2, ge=1, le=5)
+    entries: list[CompareEntrySchema] | None = None
     record_tree: bool = True
 
 

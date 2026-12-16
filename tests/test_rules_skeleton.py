@@ -378,5 +378,50 @@ class TestBreakthroughAgents(unittest.TestCase):
         self.assertIsNotNone(ai_resp.json()["last_decision"]["tree"])
 
 
+
+    def test_flexible_compare_and_lab_endpoints(self) -> None:
+        """Valida comparador flexible Modelo A vs B y endpoints del laboratorio /api/lab/*."""
+        client = TestClient(app)
+        create_resp = client.post(
+            "/api/game/new",
+            json={
+                "mode": "hvai",
+                "player_x": {"controller": "human", "name": "Tester", "depth": 2},
+                "player_o": {"controller": "alphabeta", "name": "AB", "depth": 2},
+            },
+        )
+        self.assertEqual(create_resp.status_code, 200)
+        sid = create_resp.json()["session_id"]
+
+        flex_resp = client.post(
+            f"/api/game/{sid}/compare",
+            json={
+                "entries": [
+                    {"agent_id": "minimax", "depth": 2, "label": "Minimax d=2"},
+                    {"agent_id": "alphabeta", "depth": 3, "label": "Alfa-Beta d=3"},
+                ],
+                "record_tree": True,
+            },
+        )
+        self.assertEqual(flex_resp.status_code, 200)
+        flex_data = flex_resp.json()
+        self.assertEqual(len(flex_data["results"]), 2)
+        self.assertEqual(flex_data["results"][0]["requested_depth"], 2)
+        self.assertEqual(flex_data["results"][1]["requested_depth"], 3)
+
+        lab_res = client.get("/api/lab/results")
+        self.assertEqual(lab_res.status_code, 200)
+        lab_payload = lab_res.json()
+        self.assertIn("summary", lab_payload)
+        self.assertGreaterEqual(len(lab_payload["datasets"]), 5)
+
+        bad_dl = client.get("/api/lab/download/../../etc/passwd")
+        self.assertIn(bad_dl.status_code, (400, 404))
+
+        ok_dl = client.get("/api/lab/download/exp1_minimax_vs_alphabeta.csv")
+        self.assertEqual(ok_dl.status_code, 200)
+        self.assertIn("minimax", ok_dl.text)
+
+
 if __name__ == "__main__":
     unittest.main()

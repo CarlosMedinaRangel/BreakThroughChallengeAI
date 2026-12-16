@@ -1,19 +1,19 @@
 estado_id,estado,turno,profundidad,agente,jugada,valor,nodos,podas,reduccion_nodos_pct,tiempo_mediana_ms,dist_meta_X,dist_meta_O
-pos_0_inicial,0. Tablero Inicial Estándar,X,2,minimax,A2-A3,-127.0,170,0,0.0,51.5285,3,3
-pos_0_inicial,0. Tablero Inicial Estándar,X,2,alphabeta,A2-A3,-127.0,95,12,44.12,25.5057,3,3
-pos_0_inicial,0. Tablero Inicial Estándar,X,3,minimax,B2-B3,18.0,2094,0,0.0,624.0102,3,3
-pos_0_inicial,0. Tablero Inicial Estándar,X,3,alphabeta,B2-B3,18.0,1037,65,50.48,295.4981,3,3
-pos_1_inicial_intermedia,1. Inicial / Intermedia,X,2,minimax,C3-B4,-16.0,72,0,0.0,16.5401,2,2
-pos_1_inicial_intermedia,1. Inicial / Intermedia,X,2,alphabeta,C3-B4,-16.0,34,6,52.78,7.1055,2,2
-pos_1_inicial_intermedia,1. Inicial / Intermedia,X,3,minimax,C3-B4,1000000.0,661,0,0.0,153.1659,2,2
-pos_1_inicial_intermedia,1. Inicial / Intermedia,X,3,alphabeta,C3-B4,1000000.0,256,27,61.27,57.5954,2,2
-pos_2_tactica,2. Táctica (Victoria / Defensa),X,2,minimax,B4-A5,1000001.0,49,0,0.0,7.5313,1,1
-pos_2_tactica,2. Táctica (Victoria / Defensa),X,2,alphabeta,B4-A5,1000001.0,27,3,44.9,3.9,1,1
-pos_2_tactica,2. Táctica (Victoria / Defensa),X,3,minimax,B4-A5,1000002.0,256,0,0.0,37.48,1,1
-pos_2_tactica,2. Táctica (Victoria / Defensa),X,3,alphabeta,B4-A5,1000002.0,74,14,71.09,12.3041,1,1
-pos_3_terminal,3. Terminal (Victoria por Llegada),O,2,minimax,TERMINAL,TERMINAL,0,0,0.0,0.0197,0,2
-pos_3_terminal,3. Terminal (Victoria por Llegada),O,2,alphabeta,TERMINAL,TERMINAL,0,0,0.0,0.0219,0,2
-pos_4_limite,4. Caso Límite (Bloqueo Frontal en Borde),X,2,minimax,A2-B3,-178.0,6,0,0.0,0.7276,3,2
-pos_4_limite,4. Caso Límite (Bloqueo Frontal en Borde),X,2,alphabeta,A2-B3,-178.0,6,0,0.0,0.7308,3,2
-pos_4_limite,4. Caso Límite (Bloqueo Frontal en Borde),X,3,minimax,A2-B3,-106.0,18,0,0.0,2.3068,3,2
-pos_4_limite,4. Caso Límite (Bloqueo Frontal en Borde),X,3,alphabeta,A2-B3,-106.0,14,2,22.22,1.7772,3,2
+pos_0_inicial,0. Tablero Inicial Estándar,X,2,minimax,A2-A3,-127.0,170,0,0.0,2.5931,3,3
+pos_0_inicial,0. Tablero Inicial Estándar,X,2,alphabeta,A2-A3,-127.0,95,12,44.12,1.5897,3,3
+pos_0_inicial,0. Tablero Inicial Estándar,X,3,minimax,B2-B3,18.0,2094,0,0.0,32.0072,3,3
+pos_0_inicial,0. Tablero Inicial Estándar,X,3,alphabeta,B2-B3,18.0,1037,65,50.48,17.4318,3,3
+pos_1_inicial_intermedia,1. Inicial / Intermedia,X,2,minimax,C3-B4,-16.0,72,0,0.0,0.9629,2,2
+pos_1_inicial_intermedia,1. Inicial / Intermedia,X,2,alphabeta,C3-B4,-16.0,34,6,52.78,0.4449,2,2
+pos_1_inicial_intermedia,1. Inicial / Intermedia,X,3,minimax,C3-B4,1000000.0,661,0,0.0,8.4159,2,2
+pos_1_inicial_intermedia,1. Inicial / Intermedia,X,3,alphabeta,C3-B4,1000000.0,256,27,61.27,5.0395,2,2
+pos_2_tactica,2. Táctica (Victoria / Defensa),X,2,minimax,B4-A5,1000001.0,49,0,0.0,0.4641,1,1
+pos_2_tactica,2. Táctica (Victoria / Defensa),X,2,alphabeta,B4-A5,1000001.0,27,3,44.9,0.2613,1,1
+pos_2_tactica,2. Táctica (Victoria / Defensa),X,3,minimax,B4-A5,1000002.0,256,0,0.0,2.5523,1,1
+pos_2_tactica,2. Táctica (Victoria / Defensa),X,3,alphabeta,B4-A5,1000002.0,74,14,71.09,0.7593,1,1
+pos_3_terminal,3. Terminal (Victoria por Llegada),O,2,minimax,TERMINAL,TERMINAL,0,0,0.0,0.0111,0,2
+pos_3_terminal,3. Terminal (Victoria por Llegada),O,2,alphabeta,TERMINAL,TERMINAL,0,0,0.0,0.0107,0,2
+pos_4_limite,4. Caso Límite (Bloqueo Frontal en Borde),X,2,minimax,A2-B3,-178.0,6,0,0.0,0.0722,3,2
+pos_4_limite,4. Caso Límite (Bloqueo Frontal en Borde),X,2,alphabeta,A2-B3,-178.0,6,0,0.0,0.0712,3,2
+pos_4_limite,4. Caso Límite (Bloqueo Frontal en Borde),X,3,minimax,A2-B3,-106.0,18,0,0.0,0.2383,3,2
+pos_4_limite,4. Caso Límite (Bloqueo Frontal en Borde),X,3,alphabeta,A2-B3,-106.0,14,2,22.22,0.3119,3,2

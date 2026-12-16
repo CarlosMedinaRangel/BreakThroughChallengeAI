@@ -19,6 +19,15 @@ from app.core.constants import (
 )
 from app.core.models import GameState, GameStatus, Move
 
+_STATUS_IN_PROGRESS = GameStatus(False, None, False, WinReason.IN_PROGRESS)
+_STATUS_X_GOAL = GameStatus(True, PLAYER_X, False, WinReason.REACHED_GOAL)
+_STATUS_O_GOAL = GameStatus(True, PLAYER_O, False, WinReason.REACHED_GOAL)
+_STATUS_X_ELIM = GameStatus(True, PLAYER_X, False, WinReason.OPPONENT_ELIMINATED)
+_STATUS_O_ELIM = GameStatus(True, PLAYER_O, False, WinReason.OPPONENT_ELIMINATED)
+_STATUS_X_BLOCKED = GameStatus(True, PLAYER_O, False, WinReason.OPPONENT_BLOCKED)
+_STATUS_O_BLOCKED = GameStatus(True, PLAYER_X, False, WinReason.OPPONENT_BLOCKED)
+_STATUS_DRAW_LIMIT = GameStatus(True, None, True, WinReason.DRAW_TURN_LIMIT)
+
 
 def get_opponent(player: str) -> str:
     """Devuelve el jugador contrario."""
@@ -45,13 +54,7 @@ def validate_board_matrix(matrix: list[list[str]]) -> None:
 
 
 def create_initial_state(max_plies: int | None = DEFAULT_MAX_PLIES) -> GameState:
-    """Crea el tablero inicial oficial de Breakthrough 5x5.
-
-    - Filas 1 y 2 (índices 0 y 1): ocupadas por X (avanza hacia fila 5).
-    - Fila 3 (índice 2): vacía.
-    - Filas 4 y 5 (índices 3 y 4): ocupadas por O (avanza hacia fila 1).
-    - X inicia la partida.
-    """
+    """Crea el tablero inicial oficial de Breakthrough 5x5."""
     matrix = [
         [PLAYER_X] * BOARD_SIZE,
         [PLAYER_X] * BOARD_SIZE,
@@ -64,92 +67,201 @@ def create_initial_state(max_plies: int | None = DEFAULT_MAX_PLIES) -> GameState
 
 def _has_reached_goal(state: GameState, player: str) -> bool:
     goal_row = GOAL_ROWS[player]
-    return any(cell == player for cell in state.board[goal_row])
+    return player in state.board[goal_row]
 
 
 def _generate_pseudo_legal_moves(state: GameState, player: str) -> list[Move]:
-    """Genera movimientos válidos para `player` según geometría y reglas de captura.
-
-    Reglas aplicadas:
-    - Paso recto hacia adelante: permitido SOLO si la casilla destino está vacía.
-    - Paso diagonal hacia adelante (izquierda/derecha): permitido si la casilla destino
-      está vacía o contiene una pieza del oponente (captura).
-    - Prohibido capturar recto, retroceder o saltar.
-    - Orden determinista: recorre filas 0..4, columnas 0..4 y columnas destino -1, 0, +1.
-    """
-    dr = DIRECTIONS[player]
-    opponent = get_opponent(player)
+    """Genera movimientos válidos en orden determinista lexicográfico."""
+    board = state.board
     moves: list[Move] = []
+    append = moves.append
 
-    for r in range(BOARD_SIZE):
-        nr = r + dr
-        if not (0 <= nr < BOARD_SIZE):
-            continue
-        for c in range(BOARD_SIZE):
-            if state.board[r][c] != player:
-                continue
-
-            # 1) Diagonal izquierda (dc = -1): vacío o captura rival
-            if c - 1 >= 0:
-                target = state.board[nr][c - 1]
-                if target == EMPTY or target == opponent:
-                    moves.append(Move(r, c, nr, c - 1, is_capture=(target == opponent)))
-
-            # 2) Recto adelante (dc = 0): SOLO a casilla vacía (prohibida captura recta)
-            if state.board[nr][c] == EMPTY:
-                moves.append(Move(r, c, nr, c, is_capture=False))
-
-            # 3) Diagonal derecha (dc = +1): vacío o captura rival
-            if c + 1 < BOARD_SIZE:
-                target = state.board[nr][c + 1]
-                if target == EMPTY or target == opponent:
-                    moves.append(Move(r, c, nr, c + 1, is_capture=(target == opponent)))
+    if player == PLAYER_X:
+        opponent = PLAYER_O
+        for r in range(4):
+            row = board[r]
+            nr = r + 1
+            next_row = board[nr]
+            for c in range(5):
+                if row[c] != PLAYER_X:
+                    continue
+                if c > 0:
+                    target = next_row[c - 1]
+                    if target != PLAYER_X:
+                        append(Move(r, c, nr, c - 1, target == opponent))
+                if next_row[c] == EMPTY:
+                    append(Move(r, c, nr, c, False))
+                if c < 4:
+                    target = next_row[c + 1]
+                    if target != PLAYER_X:
+                        append(Move(r, c, nr, c + 1, target == opponent))
+    else:
+        opponent = PLAYER_X
+        for r in range(1, 5):
+            row = board[r]
+            nr = r - 1
+            next_row = board[nr]
+            for c in range(5):
+                if row[c] != PLAYER_O:
+                    continue
+                if c > 0:
+                    target = next_row[c - 1]
+                    if target != PLAYER_O:
+                        append(Move(r, c, nr, c - 1, target == opponent))
+                if next_row[c] == EMPTY:
+                    append(Move(r, c, nr, c, False))
+                if c < 4:
+                    target = next_row[c + 1]
+                    if target != PLAYER_O:
+                        append(Move(r, c, nr, c + 1, target == opponent))
 
     return moves
 
 
-def evaluate_terminal(state: GameState) -> GameStatus:
-    """Evalúa si el estado actual es terminal y determina ganador o empate.
+def evaluate_terminal_and_moves(state: GameState) -> tuple[GameStatus, list[Move]]:
+    """Evalúa terminalidad y genera movimientos legales en una sola pasada rápida."""
+    board = state.board
+    if PLAYER_X in board[4]:
+        return _STATUS_X_GOAL, []
+    if PLAYER_O in board[0]:
+        return _STATUS_O_GOAL, []
 
-    Orden de verificación:
-    1. Llegada de X a fila 5 (índice 4).
-    2. Llegada de O a fila 1 (índice 0).
-    3. Eliminación total de piezas rivales.
-    4. Falta de acciones legales para el jugador con el turno actual (bloqueo).
-    5. Límite opcional de plies (empate por límite de reglas).
-    """
-    if _has_reached_goal(state, PLAYER_X):
-        return GameStatus(True, PLAYER_X, False, WinReason.REACHED_GOAL)
+    has_x = False
+    has_o = False
+    for r in range(5):
+        row = board[r]
+        if not has_x and PLAYER_X in row:
+            has_x = True
+        if not has_o and PLAYER_O in row:
+            has_o = True
+        if has_x and has_o:
+            break
 
-    if _has_reached_goal(state, PLAYER_O):
-        return GameStatus(True, PLAYER_O, False, WinReason.REACHED_GOAL)
+    if not has_o:
+        return _STATUS_X_ELIM, []
+    if not has_x:
+        return _STATUS_O_ELIM, []
 
-    if state.piece_count(PLAYER_O) == 0:
-        return GameStatus(True, PLAYER_X, False, WinReason.OPPONENT_ELIMINATED)
-
-    if state.piece_count(PLAYER_X) == 0:
-        return GameStatus(True, PLAYER_O, False, WinReason.OPPONENT_ELIMINATED)
-
-    # Si el jugador en turno no tiene movimientos legales, gana su oponente por bloqueo
-    if not _generate_pseudo_legal_moves(state, state.turn):
-        return GameStatus(True, get_opponent(state.turn), False, WinReason.OPPONENT_BLOCKED)
+    moves = _generate_pseudo_legal_moves(state, state.turn)
+    if not moves:
+        return (_STATUS_X_BLOCKED if state.turn == PLAYER_X else _STATUS_O_BLOCKED), []
 
     if state.max_plies is not None and state.ply_count >= state.max_plies:
-        return GameStatus(True, None, True, WinReason.DRAW_TURN_LIMIT)
+        return _STATUS_DRAW_LIMIT, []
 
-    return GameStatus(False, None, False, WinReason.IN_PROGRESS)
+    return _STATUS_IN_PROGRESS, moves
+
+
+def evaluate_terminal_fast(state: GameState) -> GameStatus:
+    """Versión optimizada de `evaluate_terminal` para hojas de búsqueda."""
+    board = state.board
+    if PLAYER_X in board[4]:
+        return _STATUS_X_GOAL
+    if PLAYER_O in board[0]:
+        return _STATUS_O_GOAL
+
+    has_x = False
+    has_o = False
+    for r in range(5):
+        row = board[r]
+        if not has_x and PLAYER_X in row:
+            has_x = True
+        if not has_o and PLAYER_O in row:
+            has_o = True
+        if has_x and has_o:
+            break
+
+    if not has_o:
+        return _STATUS_X_ELIM
+    if not has_x:
+        return _STATUS_O_ELIM
+
+    turn = state.turn
+    has_move = False
+    if turn == PLAYER_X:
+        for r in range(4):
+            row = board[r]
+            next_row = board[r + 1]
+            for c in range(5):
+                if row[c] == PLAYER_X:
+                    if (
+                        next_row[c] == EMPTY
+                        or (c > 0 and next_row[c - 1] != PLAYER_X)
+                        or (c < 4 and next_row[c + 1] != PLAYER_X)
+                    ):
+                        has_move = True
+                        break
+            if has_move:
+                break
+    else:
+        for r in range(1, 5):
+            row = board[r]
+            next_row = board[r - 1]
+            for c in range(5):
+                if row[c] == PLAYER_O:
+                    if (
+                        next_row[c] == EMPTY
+                        or (c > 0 and next_row[c - 1] != PLAYER_O)
+                        or (c < 4 and next_row[c + 1] != PLAYER_O)
+                    ):
+                        has_move = True
+                        break
+            if has_move:
+                break
+
+    if not has_move:
+        return _STATUS_X_BLOCKED if turn == PLAYER_X else _STATUS_O_BLOCKED
+
+    if state.max_plies is not None and state.ply_count >= state.max_plies:
+        return _STATUS_DRAW_LIMIT
+
+    return _STATUS_IN_PROGRESS
+
+
+def evaluate_terminal(state: GameState) -> GameStatus:
+    """Evalúa si el estado actual es terminal y determina ganador o empate."""
+    board = state.board
+    if PLAYER_X in board[4]:
+        return _STATUS_X_GOAL
+
+    if PLAYER_O in board[0]:
+        return _STATUS_O_GOAL
+
+    has_x = False
+    has_o = False
+    for row in board:
+        if not has_x and PLAYER_X in row:
+            has_x = True
+        if not has_o and PLAYER_O in row:
+            has_o = True
+        if has_x and has_o:
+            break
+
+    if not has_o:
+        return _STATUS_X_ELIM
+
+    if not has_x:
+        return _STATUS_O_ELIM
+
+    if not _generate_pseudo_legal_moves(state, state.turn):
+        return _STATUS_X_BLOCKED if state.turn == PLAYER_X else _STATUS_O_BLOCKED
+
+    if state.max_plies is not None and state.ply_count >= state.max_plies:
+        return _STATUS_DRAW_LIMIT
+
+    return _STATUS_IN_PROGRESS
 
 
 def get_legal_moves(state: GameState, player: str | None = None) -> list[Move]:
-    """Devuelve la lista determinista de movimientos legales desde `state`.
+    """Devuelve la lista determinista de movimientos legales desde `state`."""
+    if player is None or player == state.turn:
+        status, moves = evaluate_terminal_and_moves(state)
+        return [] if status.is_terminal else moves
 
-    Si el estado es terminal, devuelve una lista vacía.
-    """
     status = evaluate_terminal(state)
     if status.is_terminal:
         return []
-    active_player = player if player is not None else state.turn
-    return _generate_pseudo_legal_moves(state, active_player)
+    return _generate_pseudo_legal_moves(state, player)
 
 
 def is_legal_move(state: GameState, move: Move) -> bool:
@@ -164,17 +276,38 @@ def is_legal_move(state: GameState, move: Move) -> bool:
     )
 
 
-def apply_move(state: GameState, move: Move) -> GameState:
-    """Aplica una acción legal y retorna un NUEVO `GameState` sin mutar `state`.
+def apply_move_unchecked(state: GameState, move: Move) -> GameState:
+    """Aplica una jugada ya garantizada como legal devolviendo un nuevo `GameState` inmutable."""
+    board = state.board
+    fr = move.from_row
+    fc = move.from_col
+    tr = move.to_row
+    tc = move.to_col
+    turn = state.turn
 
-    También verifica la invariante del problema: todo avance reduce estrictamente
-    en 1 la distancia de la pieza movida hacia su fila meta.
-    """
-    status = evaluate_terminal(state)
+    from_row_list = list(board[fr])
+    from_row_list[fc] = EMPTY
+    to_row_list = list(board[tr])
+    to_row_list[tc] = turn
+
+    rows = list(board)
+    rows[fr] = tuple(from_row_list)
+    rows[tr] = tuple(to_row_list)
+
+    return GameState(
+        board=tuple(rows),
+        turn=PLAYER_O if turn == PLAYER_X else PLAYER_X,
+        ply_count=state.ply_count + 1,
+        max_plies=state.max_plies,
+    )
+
+
+def apply_move(state: GameState, move: Move) -> GameState:
+    """Aplica una acción legal y retorna un NUEVO `GameState` sin mutar `state`."""
+    status, legal_moves = evaluate_terminal_and_moves(state)
     if status.is_terminal:
         raise ValueError(f"No se puede mover en un estado terminal ({status.reason.value}).")
 
-    legal_moves = _generate_pseudo_legal_moves(state, state.turn)
     matched = next(
         (
             m
@@ -192,20 +325,9 @@ def apply_move(state: GameState, move: Move) -> GameState:
             f"({move.from_row + 1},{move.from_col + 1}) -> ({move.to_row + 1},{move.to_col + 1})."
         )
 
-    # Verificar invariante de avance hacia la meta
     dist_before = state.distance_to_goal(matched.from_row, state.turn)
     dist_after = state.distance_to_goal(matched.to_row, state.turn)
     if dist_after != dist_before - 1:
         raise ValueError("Invariante violada: el movimiento no reduce la distancia a la meta.")
 
-    # Copia limpia del tablero (inmutable, no altera estados hermanos)
-    new_matrix = state.to_matrix()
-    new_matrix[matched.from_row][matched.from_col] = EMPTY
-    new_matrix[matched.to_row][matched.to_col] = state.turn
-
-    return GameState.from_matrix(
-        matrix=new_matrix,
-        turn=get_opponent(state.turn),
-        ply_count=state.ply_count + 1,
-        max_plies=state.max_plies,
-    )
+    return apply_move_unchecked(state, matched)

@@ -20,18 +20,9 @@
     </div>
 
     <div class="topbar-actions">
-      <!-- Botones exclusivos durante la partida -->
-      <button id="btnToggleConfigSidebar" class="btn btn-secondary in-game-only hidden" type="button" title="Mostrar u ocultar barra lateral de configuración y posiciones">
-        <span>☰ Config / Casos</span>
+      <button id="btnOpenLab" class="btn btn-secondary" type="button" title="Abrir laboratorio de pruebas unitarias y métricas CSV">
+        <span>🧪 Pruebas y Métricas</span>
       </button>
-      <button id="btnToggleDecision" class="btn btn-secondary toggle-btn active in-game-only hidden" type="button" title="Mostrar u ocultar panel de Última Decisión">
-        <span>📊 Decisión</span>
-      </button>
-      <button id="btnToggleHistory" class="btn btn-secondary toggle-btn active in-game-only hidden" type="button" title="Mostrar u ocultar Historial de Jugadas">
-        <span>📜 Historial</span>
-      </button>
-
-      <!-- Botones siempre accesibles -->
       <button id="btnOpenLeaderboard" class="btn btn-secondary" type="button" title="Abrir tabla Top 10 local">
         <span>🏆 Top 10</span>
       </button>
@@ -44,12 +35,27 @@
     </div>
   </header>
 
-  <!-- Backdrop cuando la barra lateral de configuración se abre durante la partida -->
+  <div class="edge-tabs edge-tabs-left in-game-only hidden" aria-label="Acceso rápido configuración">
+    <button id="edgeTabConfig" class="edge-tab" type="button" title="Abrir configuración, casos y comparador">
+      <span class="edge-tab-icon">☰</span>
+      <span class="edge-tab-label">Config / Casos</span>
+    </button>
+  </div>
+
+  <div class="edge-tabs edge-tabs-right in-game-only hidden" aria-label="Acceso rápido paneles de partida">
+    <button id="edgeTabDecision" class="edge-tab active" type="button" title="Mostrar u ocultar Última Decisión">
+      <span class="edge-tab-icon">📊</span>
+      <span class="edge-tab-label">Decisión</span>
+    </button>
+    <button id="edgeTabHistory" class="edge-tab active" type="button" title="Mostrar u ocultar Historial de Jugadas">
+      <span class="edge-tab-icon">📜</span>
+      <span class="edge-tab-label">Historial</span>
+    </button>
+  </div>
+
   <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
 
   <main class="app-layout" id="appLayout">
-    <!-- PANEL CONFIGURACIÓN Y POSICIONES:
-         Visible antes de iniciar partida; se oculta al iniciar y pasa a ser barra lateral desplegable -->
     <aside class="panel panel-config" id="configPanel">
       <div class="sidebar-drawer-header in-game-only hidden">
         <strong>⚙ Configuración y Posiciones</strong>
@@ -79,7 +85,6 @@
             </select>
           </div>
 
-          <!-- Jugador X -->
           <div class="player-config-box" data-player="X">
             <div class="player-config-title">
               <span class="tag tag-x">Jugador X</span>
@@ -114,7 +119,6 @@
             </div>
           </div>
 
-          <!-- Jugador O -->
           <div class="player-config-box" data-player="O">
             <div class="player-config-title">
               <span class="tag tag-o">Jugador O</span>
@@ -149,7 +153,6 @@
             </div>
           </div>
 
-          <!-- Estilo de piezas -->
           <div class="form-group">
             <label for="pieceStyleSelect">Estilo de piezas</label>
             <select id="pieceStyleSelect" class="input"></select>
@@ -158,13 +161,11 @@
           <div id="colorWarning" class="inline-notice warning hidden">
             Has elegido colores muy parecidos para ambos jugadores.
           </div>
-
         </section>
 
-        <!-- Posiciones guardadas y comparación (Solo las 4 del PDF + tablero estándar + JSON) -->
         <section class="card">
           <div class="card-header">
-            <h2>Posiciones y Pruebas</h2>
+            <h2>Posiciones y Comparador</h2>
             <span class="pill pill-muted">4 Casos PDF / JSON</span>
           </div>
 
@@ -181,17 +182,48 @@
 
           <div class="divider"></div>
 
-          <div class="form-row">
-            <div class="form-group flex-1">
-              <label for="compareDepth">Prof. Comparación</label>
-              <select id="compareDepth" class="input">
-                <option value="2" selected>Profundidad 2</option>
-                <option value="3">Profundidad 3</option>
-                <option value="4">Profundidad 4</option>
-              </select>
+          <div class="compare-builder">
+            <div class="compare-builder-title">
+              <span>⚔ Comparador Flexible (A vs B)</span>
+              <span class="helper-text">Sobre el tablero activo</span>
             </div>
-            <button id="btnRunCompare" class="btn btn-outline btn-sm align-end" type="button">
-              Comparar MM vs AB
+
+            <div class="form-row">
+              <div class="form-group flex-2">
+                <label for="compareAgentA">Modelo A</label>
+                <select id="compareAgentA" class="input input-sm"></select>
+              </div>
+              <div class="form-group flex-1">
+                <label for="compareDepthA">Prof. A</label>
+                <select id="compareDepthA" class="input input-sm">
+                  <option value="1">1</option>
+                  <option value="2" selected>2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                  <option value="5">5</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group flex-2">
+                <label for="compareAgentB">Modelo B</label>
+                <select id="compareAgentB" class="input input-sm"></select>
+              </div>
+              <div class="form-group flex-1">
+                <label for="compareDepthB">Prof. B</label>
+                <select id="compareDepthB" class="input input-sm">
+                  <option value="1">1</option>
+                  <option value="2" selected>2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                  <option value="5">5</option>
+                </select>
+              </div>
+            </div>
+
+            <button id="btnRunCompare" class="btn btn-outline btn-sm btn-full" type="button">
+              ⚔ Comparar Modelo A vs B
             </button>
           </div>
           <div id="compareResultBox" class="compare-box hidden"></div>
@@ -205,53 +237,54 @@
       </div>
     </aside>
 
-    <!-- PANEL CENTRAL: Tablero 5x5 y HUD (Oculto y no interactuable hasta pulsar Iniciar) -->
     <section class="board-stage in-game-only hidden" id="boardStage">
-      <div class="turn-banner" id="turnBanner">
-        <div class="turn-indicator">
-          <span id="turnPiecePreview" class="turn-piece-dot"></span>
-          <div>
-            <span class="turn-label">Turno actual</span>
-            <strong id="turnPlayerText">Jugador 1 (X)</strong>
-          </div>
-        </div>
-        <div class="turn-meta">
-          <span class="meta-chip">Ply: <strong id="plyCounter">0</strong></span>
-          <span class="meta-chip">Jugadas legales: <strong id="legalCount">0</strong></span>
-        </div>
-      </div>
-
-      <div id="aiControlsRow" class="ai-controls hidden">
-        <button id="btnStepAI" class="btn btn-accent btn-sm" type="button">⚡ Ejecutar jugada IA</button>
-        <button id="btnToggleAutoAI" class="btn btn-secondary btn-sm" type="button">▶ Auto IA vs IA</button>
-      </div>
-
-      <div class="players-hud">
-        <div class="hud-card" id="hudCardX">
-          <div class="hud-left">
-            <div class="hud-avatar" id="hudAvatarX"></div>
+      <div class="stage-top-strip">
+        <div class="turn-banner" id="turnBanner">
+          <div class="turn-indicator">
+            <span id="turnPiecePreview" class="turn-piece-dot"></span>
             <div>
-              <div class="hud-name" id="hudNameX">Jugador 1</div>
-              <div class="hud-sub" id="hudRoleX">Humano · Bando X</div>
+              <span class="turn-label">Turno actual</span>
+              <strong id="turnPlayerText">Jugador 1 (X)</strong>
             </div>
           </div>
-          <div class="hud-stats">
-            <span title="Piezas restantes">♟ <strong id="hudPiecesX">10</strong></span>
-            <span title="Distancia mínima a meta">🎯 <strong id="hudDistX">3</strong></span>
+          <div class="turn-meta">
+            <span class="meta-chip">Ply: <strong id="plyCounter">0</strong></span>
+            <span class="meta-chip">Legales: <strong id="legalCount">0</strong></span>
           </div>
         </div>
 
-        <div class="hud-card" id="hudCardO">
-          <div class="hud-left">
-            <div class="hud-avatar" id="hudAvatarO"></div>
-            <div>
-              <div class="hud-name" id="hudNameO">Jugador 2</div>
-              <div class="hud-sub" id="hudRoleO">Humano · Bando O</div>
+        <div id="aiControlsRow" class="ai-controls hidden">
+          <button id="btnStepAI" class="btn btn-accent btn-sm" type="button">⚡ Jugada IA</button>
+          <button id="btnToggleAutoAI" class="btn btn-secondary btn-sm" type="button">▶ Auto IA vs IA</button>
+        </div>
+
+        <div class="players-hud">
+          <div class="hud-card" id="hudCardX">
+            <div class="hud-left">
+              <div class="hud-avatar" id="hudAvatarX"></div>
+              <div class="hud-text">
+                <div class="hud-name" id="hudNameX">Jugador 1</div>
+                <div class="hud-sub" id="hudRoleX">Humano · X</div>
+              </div>
+            </div>
+            <div class="hud-stats">
+              <span title="Piezas restantes">♟ <strong id="hudPiecesX">10</strong></span>
+              <span title="Distancia mínima a meta">🎯 <strong id="hudDistX">3</strong></span>
             </div>
           </div>
-          <div class="hud-stats">
-            <span title="Piezas restantes">♟ <strong id="hudPiecesO">10</strong></span>
-            <span title="Distancia mínima a meta">🎯 <strong id="hudDistO">3</strong></span>
+
+          <div class="hud-card" id="hudCardO">
+            <div class="hud-left">
+              <div class="hud-avatar" id="hudAvatarO"></div>
+              <div class="hud-text">
+                <div class="hud-name" id="hudNameO">Jugador 2</div>
+                <div class="hud-sub" id="hudRoleO">Humano · O</div>
+              </div>
+            </div>
+            <div class="hud-stats">
+              <span title="Piezas restantes">♟ <strong id="hudPiecesO">10</strong></span>
+              <span title="Distancia mínima a meta">🎯 <strong id="hudDistO">3</strong></span>
+            </div>
           </div>
         </div>
       </div>
@@ -269,7 +302,6 @@
           </div>
         </div>
 
-        <!-- Overlay dividido en 2 (Victoria/Derrota) o centrado (Empate) -->
         <div id="gameEndOverlay" class="end-overlay hidden" aria-live="polite">
           <div id="splitResultContainer" class="split-result hidden">
             <div class="split-half split-x" id="splitHalfX">
@@ -304,13 +336,10 @@
 
         <div id="confettiLayer" class="confetti-layer" aria-hidden="true"></div>
       </div>
-
-      <div id="toastBar" class="toast-bar hidden" role="status"></div>
     </section>
 
-    <!-- PANEL DERECHO: Última Decisión e Historial (ocultables independientemente) -->
     <aside class="panel panel-right in-game-only hidden" id="rightPanel">
-      <section class="card" id="decisionCard">
+      <section class="card card-compact" id="decisionCard">
         <div class="card-header">
           <div class="card-header-left">
             <h2>Última Decisión</h2>
@@ -347,7 +376,7 @@
         </div>
       </section>
 
-      <section class="card" id="historyCard">
+      <section class="card card-compact card-history" id="historyCard">
         <div class="card-header">
           <div class="card-header-left">
             <h2>Historial de Jugadas</h2>
@@ -362,7 +391,73 @@
     </aside>
   </main>
 
-  <!-- MODAL: Top 10 Jugadores (Oculto por defecto, solo visible desde botón superior) -->
+  <div id="toastBar" class="toast-bar hidden" role="status"></div>
+
+  <div id="labModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="labModalTitle">
+    <div class="modal-backdrop" data-close="labModal"></div>
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3 id="labModalTitle">🧪 Laboratorio de Pruebas y Métricas</h3>
+          <p class="helper-text">Ejecución en vivo de pruebas unitarias, análisis de experimentos y descarga de CSVs reproducibles.</p>
+        </div>
+        <button class="icon-btn" data-close="labModal" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div class="lab-tabs-bar">
+        <button id="labTabBtnTests" class="lab-tab active" type="button">✅ Pruebas Unitarias</button>
+        <button id="labTabBtnMetrics" class="lab-tab" type="button">📊 Experimentos y CSVs</button>
+      </div>
+
+      <div id="labPaneTests" class="lab-pane">
+        <div class="lab-controls-bar">
+          <button id="btnRunUnitTests" class="btn btn-primary btn-sm" type="button">▶ Ejecutar suite de pruebas</button>
+          <span id="labTestsStatusPill" class="pill pill-muted">Sin ejecutar aún</span>
+          <span id="labTestsTimePill" class="pill pill-muted">—</span>
+        </div>
+
+        <div id="labTestsKpis" class="lab-kpi-grid hidden">
+          <div class="lab-kpi"><span class="metric-label">Total pruebas</span><strong id="kpiTestTotal">0</strong></div>
+          <div class="lab-kpi kpi-ok"><span class="metric-label">Aprobadas</span><strong id="kpiTestPassed">0</strong></div>
+          <div class="lab-kpi kpi-fail"><span class="metric-label">Fallidas</span><strong id="kpiTestFailed">0</strong></div>
+          <div class="lab-kpi"><span class="metric-label">Duración</span><strong id="kpiTestElapsed">0 ms</strong></div>
+        </div>
+
+        <div id="labTestsList" class="lab-tests-list">
+          <div class="empty-lab-state">
+            Pulsa <strong>"Ejecutar suite de pruebas"</strong> para validar reglas, posiciones PDF, equivalencia Minimax/Alfa-Beta, poda y API REST en tiempo real.
+          </div>
+        </div>
+
+        <details id="labTestsRawBox" class="lab-raw-details hidden">
+          <summary>Ver salida completa de unittest</summary>
+          <pre id="labTestsRawOutput" class="lab-raw-pre"></pre>
+        </details>
+      </div>
+
+      <div id="labPaneMetrics" class="lab-pane hidden">
+        <div id="labMetricsKpis" class="lab-kpi-grid">
+          <div class="lab-kpi"><span class="metric-label">Reducción prom. α-β</span><strong id="kpiAvgReduction">—</strong></div>
+          <div class="lab-kpi"><span class="metric-label">Reducción máx. α-β</span><strong id="kpiMaxReduction">—</strong></div>
+          <div class="lab-kpi kpi-ok"><span class="metric-label">Minimax vs Random</span><strong id="kpiWinMinimax">—</strong></div>
+          <div class="lab-kpi kpi-ok"><span class="metric-label">Alfa-Beta vs Random</span><strong id="kpiWinAlphaBeta">—</strong></div>
+        </div>
+
+        <div class="lab-controls-bar">
+          <select id="labDatasetSelect" class="input input-sm flex-2"></select>
+          <button id="btnRunExperiments" class="btn btn-accent btn-sm" type="button">⚡ Re-ejecutar experimentos</button>
+          <a id="btnDownloadCsv" class="btn btn-secondary btn-sm" href="#" download>⬇ Descargar CSV</a>
+        </div>
+
+        <div id="labDatasetMeta" class="helper-text lab-dataset-meta"></div>
+
+        <div id="labCsvTableWrap" class="lab-table-wrap">
+          <div class="empty-lab-state">Cargando datasets experimentales...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="leaderboardModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboardModalTitle">
     <div class="modal-backdrop" data-close="leaderboardModal"></div>
     <div class="modal-dialog modal-sm">
@@ -399,7 +494,6 @@
     </div>
   </div>
 
-  <!-- MODAL: Cargar posición JSON -->
   <div id="jsonModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="jsonModalTitle">
     <div class="modal-backdrop" data-close="jsonModal"></div>
     <div class="modal-dialog modal-sm">
@@ -421,14 +515,13 @@
     </div>
   </div>
 
-  <!-- MODAL: Visor Gráfico del Árbol de Búsqueda IA -->
   <div id="treeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="treeModalTitle">
     <div class="modal-backdrop" data-close="treeModal"></div>
     <div class="modal-dialog modal-xl">
       <div class="modal-header">
         <div>
           <h3 id="treeModalTitle">🌳 Visor Gráfico del Árbol de Búsqueda</h3>
-          <p class="helper-text">Inspección en vivo, grabación del pensamiento y revisión paso a paso.</p>
+          <p class="helper-text">Arrastra para mover · Rueda del ratón para zoom · Clic en badges <strong>+N</strong> para plegar o expandir ramas.</p>
         </div>
         <button class="icon-btn" data-close="treeModal" aria-label="Cerrar">✕</button>
       </div>
@@ -439,29 +532,37 @@
             <input type="checkbox" id="chkTreeAuto" checked />
             <span>Automático</span>
           </label>
-          <button id="btnToggleRecord" class="btn btn-danger btn-sm" type="button">⏺ Grabar pensamiento</button>
-          <button id="btnPreviewStructuralTree" class="btn btn-accent btn-sm" type="button" title="Genera ramas reales del tablero actual para probar el visor">
-            🔍 Vista previa estructural
+          <button id="btnToggleRecord" class="btn btn-danger btn-sm" type="button">⏺ Grabar</button>
+          <button id="btnPreviewStructuralTree" class="btn btn-accent btn-sm" type="button" title="Genera ramas reales del tablero actual">
+            🔍 Vista previa
           </button>
         </div>
 
         <div class="toolbar-group">
+          <button id="btnTreeCompact" class="btn btn-secondary btn-xs" type="button" title="Expande raíz, nivel 1 y mejor ruta">🗜 Compacto</button>
+          <button id="btnTreeExpandAll" class="btn btn-secondary btn-xs" type="button" title="Expande todos los subárboles">⊞ Expandir</button>
+          <button id="btnTreeBestOnly" class="btn btn-secondary btn-xs" type="button" title="Muestra solo la ruta óptima">⭐ Mejor ruta</button>
+          <button id="btnTreeFit" class="btn btn-secondary btn-xs" type="button" title="Ajusta el árbol completo al lienzo">⊡ Ajustar</button>
+        </div>
+
+        <div class="toolbar-group">
           <button id="btnTreeCompareMode" class="btn btn-secondary btn-sm" type="button">⇄ Comparar pasos</button>
-          <button id="btnExportRecording" class="btn btn-secondary btn-sm" type="button">⬇ Exportar JSON</button>
-          <button id="btnClearRecording" class="btn btn-secondary btn-sm" type="button">🗑 Limpiar</button>
+          <button id="btnExportRecording" class="btn btn-secondary btn-sm" type="button">⬇ JSON</button>
+          <button id="btnClearRecording" class="btn btn-secondary btn-sm" type="button">🗑</button>
         </div>
       </div>
 
       <div class="playback-bar">
         <div class="playback-controls">
-          <button id="btnStepPrev" class="btn btn-secondary btn-xs" type="button">⏮ Anterior</button>
+          <button id="btnStepPrev" class="btn btn-secondary btn-xs" type="button">⏮</button>
           <button id="btnPlayPause" class="btn btn-primary btn-xs" type="button">▶ Reproducir</button>
-          <button id="btnStepNext" class="btn btn-secondary btn-xs" type="button">Siguiente ⏭</button>
+          <button id="btnStepNext" class="btn btn-secondary btn-xs" type="button">⏭</button>
         </div>
         <div class="playback-timeline">
-          <label for="stepSelector">Paso grabado:</label>
+          <label for="stepSelector">Paso:</label>
           <select id="stepSelector" class="input input-sm"></select>
           <span id="recordingCounter" class="pill pill-muted">0 pasos</span>
+          <span id="treeNodeStats" class="pill pill-muted hidden">0 / 0 nodos</span>
         </div>
         <div class="zoom-controls">
           <button id="btnZoomOut" class="btn btn-secondary btn-xs" type="button">−</button>
@@ -485,14 +586,14 @@
             <div id="treeEmptyState" class="tree-empty">
               <p>Aún no hay ningún árbol cargado.</p>
               <p class="helper-text">
-                Inicia una partida y pulsa <strong>"Vista previa estructural"</strong> para inspeccionar las ramas legales del tablero actual, o ejecuta una jugada de IA / comparativa para analizar su árbol de búsqueda.
+                Inicia una partida y pulsa <strong>"Vista previa"</strong>, ejecuta una jugada de IA o corre una comparativa para analizar el árbol de búsqueda.
               </p>
             </div>
             <svg id="treeSvg" class="tree-svg"></svg>
           </div>
           <aside id="nodeInspector" class="node-inspector">
             <h4>Detalle del Nodo</h4>
-            <p class="helper-text">Haz clic en cualquier nodo del árbol para ver su estado, jugada, valor heurístico y cotas α/β.</p>
+            <p class="helper-text">Haz clic en cualquier nodo para ver su jugada, valor, cotas α/β y minitablero. Usa el badge <strong>+N</strong> para expandir ramas.</p>
             <div id="nodeInspectorContent" class="inspector-details hidden"></div>
           </aside>
         </div>
@@ -504,7 +605,7 @@
               <select id="compareStepA" class="input input-sm"></select>
             </div>
             <div id="compareStatsA" class="compare-mini-stats"></div>
-            <div class="tree-canvas-wrap compact">
+            <div class="tree-canvas-wrap compact" id="treeCanvasWrapA">
               <svg id="treeSvgA" class="tree-svg"></svg>
             </div>
           </div>
@@ -514,7 +615,7 @@
               <select id="compareStepB" class="input input-sm"></select>
             </div>
             <div id="compareStatsB" class="compare-mini-stats"></div>
-            <div class="tree-canvas-wrap compact">
+            <div class="tree-canvas-wrap compact" id="treeCanvasWrapB">
               <svg id="treeSvgB" class="tree-svg"></svg>
             </div>
           </div>

@@ -1,10 +1,9 @@
 /**
  * Coordinador principal de la aplicación web Breakthrough 5x5 AI Challenge.
- * Gestiona:
- * - Estado pre-partida (solo Configuración y Posiciones visibles; tablero oculto).
- * - Transición a partida iniciada (oculta configuración en barra lateral desplegable,
- *   habilita tablero y paneles ocultables de Última Decisión e Historial).
- * - Modal Top 10 oculto hasta seleccionarse desde la barra superior.
+ * - Pre-partida centrada y modo en-partida a 1 sola pantalla sin scroll vertical.
+ * - Pestañas laterales ancladas al borde (Config/Casos, Decisión, Historial).
+ * - Comparador flexible Modelo A (prof. A) vs Modelo B (prof. B).
+ * - Laboratorio integrado de Pruebas Unitarias y Métricas Experimentales CSV.
  */
 
 import { api } from "./api.js";
@@ -25,6 +24,14 @@ const DEFAULT_JSON_SAMPLE = {
   ],
 };
 
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 class BreakthroughApp {
   constructor() {
     this.meta = null;
@@ -36,17 +43,20 @@ class BreakthroughApp {
     this.isAiRequestInFlight = false;
     this.matchRecordedForSession = false;
 
+    this.labDatasets = [];
+    this.labLoadedOnce = false;
+
     this.panelState = {
       configSidebarOpen: false,
-      decisionVisible: true,
-      historyVisible: true,
+      decisionVisible: window.innerWidth > 1060,
+      historyVisible: window.innerWidth > 1060,
     };
 
     this.visualConfig = {
       pieceStyle: "pawns",
       colors: {
-        X: COLOR_PALETTES.X[0], // Blanco por defecto
-        O: COLOR_PALETTES.O[0], // Negro por defecto
+        X: COLOR_PALETTES.X[0],
+        O: COLOR_PALETTES.O[0],
       },
     };
 
@@ -107,11 +117,11 @@ class BreakthroughApp {
     this.panelState.configSidebarOpen = isOpen;
     const panel = document.getElementById("configPanel");
     const backdrop = document.getElementById("sidebarBackdrop");
-    const toggleBtn = document.getElementById("btnToggleConfigSidebar");
+    const edgeTab = document.getElementById("edgeTabConfig");
 
     panel.classList.toggle("sidebar-open", isOpen);
     backdrop.classList.toggle("hidden", !isOpen);
-    toggleBtn.classList.toggle("active", isOpen);
+    edgeTab?.classList.toggle("active", isOpen);
   }
 
   syncRightPanels() {
@@ -120,14 +130,14 @@ class BreakthroughApp {
     const rightPanel = document.getElementById("rightPanel");
     const appLayout = document.getElementById("appLayout");
 
-    const btnDecision = document.getElementById("btnToggleDecision");
-    const btnHistory = document.getElementById("btnToggleHistory");
+    const tabDecision = document.getElementById("edgeTabDecision");
+    const tabHistory = document.getElementById("edgeTabHistory");
 
     decisionCard.classList.toggle("hidden", !this.panelState.decisionVisible);
     historyCard.classList.toggle("hidden", !this.panelState.historyVisible);
 
-    btnDecision.classList.toggle("active", this.panelState.decisionVisible);
-    btnHistory.classList.toggle("active", this.panelState.historyVisible);
+    tabDecision?.classList.toggle("active", this.panelState.decisionVisible);
+    tabHistory?.classList.toggle("active", this.panelState.historyVisible);
 
     const anyRightVisible =
       this.panelState.decisionVisible || this.panelState.historyVisible;
@@ -191,20 +201,38 @@ class BreakthroughApp {
 
     const selX = document.getElementById("agentSelectX");
     const selO = document.getElementById("agentSelectO");
+    const cmpA = document.getElementById("compareAgentA");
+    const cmpB = document.getElementById("compareAgentB");
+
     selX.innerHTML = html;
     selO.innerHTML = html;
+    cmpA.innerHTML = html;
+    cmpB.innerHTML = html;
+
     selX.value = "minimax";
     selO.value = "alphabeta";
+    cmpA.value = "minimax";
+    cmpB.value = "alphabeta";
     this.syncDepthSelectors();
   }
 
   syncDepthSelectors() {
-    for (const side of ["X", "O"]) {
-      const agentEl = document.getElementById(`agentSelect${side}`);
-      const depthEl = document.getElementById(`depthSelect${side}`);
+    const pairs = [
+      ["agentSelectX", "depthSelectX"],
+      ["agentSelectO", "depthSelectO"],
+      ["compareAgentA", "compareDepthA"],
+      ["compareAgentB", "compareDepthB"],
+    ];
+    for (const [agentSelId, depthSelId] of pairs) {
+      const agentEl = document.getElementById(agentSelId);
+      const depthEl = document.getElementById(depthSelId);
       if (!agentEl || !depthEl) continue;
-      const metaAgent = this.meta?.agents?.find((a) => a.agent_id === agentEl.value);
-      const supportsDepth = metaAgent ? metaAgent.supports_depth : agentEl.value !== "random";
+      const metaAgent = this.meta?.agents?.find(
+        (a) => a.agent_id === agentEl.value,
+      );
+      const supportsDepth = metaAgent
+        ? metaAgent.supports_depth
+        : agentEl.value !== "random";
       depthEl.disabled = !supportsDepth;
       depthEl.title = supportsDepth
         ? "Profundidad de búsqueda (plies)"
@@ -241,12 +269,16 @@ class BreakthroughApp {
     document.getElementById("modeSelect").addEventListener("change", () => {
       this.updateModeVisibility();
     });
-    document.getElementById("agentSelectX").addEventListener("change", () => {
-      this.syncDepthSelectors();
-    });
-    document.getElementById("agentSelectO").addEventListener("change", () => {
-      this.syncDepthSelectors();
-    });
+    for (const id of [
+      "agentSelectX",
+      "agentSelectO",
+      "compareAgentA",
+      "compareAgentB",
+    ]) {
+      document.getElementById(id).addEventListener("change", () => {
+        this.syncDepthSelectors();
+      });
+    }
 
     document
       .getElementById("btnStartGame")
@@ -264,9 +296,8 @@ class BreakthroughApp {
       .getElementById("btnOverlayDismiss")
       .addEventListener("click", () => this.board.hideOverlay());
 
-    // Barra lateral de configuración durante la partida
     document
-      .getElementById("btnToggleConfigSidebar")
+      .getElementById("edgeTabConfig")
       .addEventListener("click", () => {
         this.setConfigSidebarOpen(!this.panelState.configSidebarOpen);
       });
@@ -279,9 +310,8 @@ class BreakthroughApp {
       this.setConfigSidebarOpen(false);
     });
 
-    // Ocultar / mostrar paneles de Última Decisión e Historial
     document
-      .getElementById("btnToggleDecision")
+      .getElementById("edgeTabDecision")
       .addEventListener("click", () => {
         this.panelState.decisionVisible = !this.panelState.decisionVisible;
         this.syncRightPanels();
@@ -293,17 +323,37 @@ class BreakthroughApp {
         this.syncRightPanels();
       });
     document
-      .getElementById("btnToggleHistory")
+      .getElementById("edgeTabHistory")
       .addEventListener("click", () => {
         this.panelState.historyVisible = !this.panelState.historyVisible;
         this.syncRightPanels();
       });
-    document.getElementById("btnCloseHistory").addEventListener("click", () => {
-      this.panelState.historyVisible = false;
-      this.syncRightPanels();
-    });
+    document
+      .getElementById("btnCloseHistory")
+      .addEventListener("click", () => {
+        this.panelState.historyVisible = false;
+        this.syncRightPanels();
+      });
 
-    // Modal Top 10 (oculto por defecto)
+    document
+      .getElementById("btnOpenLab")
+      .addEventListener("click", () => this.openLabModal());
+    document
+      .getElementById("labTabBtnTests")
+      .addEventListener("click", () => this.switchLabTab("tests"));
+    document
+      .getElementById("labTabBtnMetrics")
+      .addEventListener("click", () => this.switchLabTab("metrics"));
+    document
+      .getElementById("btnRunUnitTests")
+      .addEventListener("click", () => this.runLabUnitTests());
+    document
+      .getElementById("btnRunExperiments")
+      .addEventListener("click", () => this.runLabExperiments());
+    document
+      .getElementById("labDatasetSelect")
+      .addEventListener("change", () => this.renderSelectedLabDataset());
+
     document
       .getElementById("btnOpenLeaderboard")
       .addEventListener("click", () => {
@@ -334,12 +384,11 @@ class BreakthroughApp {
 
     document
       .getElementById("btnOpenTree")
-      .addEventListener("click", () => this.treeViewer.open());
+      .addEventListener("click", () => this.treeViewer.open(false));
     document
       .getElementById("btnPreviewStructuralTree")
       .addEventListener("click", () => this.requestStructuralTreePreview());
 
-    // Modal JSON
     const jsonModal = document.getElementById("jsonModal");
     const jsonInput = document.getElementById("jsonPositionInput");
     document
@@ -353,7 +402,6 @@ class BreakthroughApp {
       .getElementById("btnApplyJsonPosition")
       .addEventListener("click", () => this.applyCustomJsonPosition());
 
-    // Cierre genérico de modales
     document.querySelectorAll("[data-close]").forEach((el) => {
       el.addEventListener("click", () => {
         const targetId = el.dataset.close;
@@ -489,7 +537,7 @@ class BreakthroughApp {
 
       const nextTurn = snapshot.state.turn;
       if (!snapshot.status.is_terminal && snapshot.players[nextTurn].is_ai) {
-        this.autoAiTimeoutId = setTimeout(() => this.requestAIMove(), 260);
+        this.autoAiTimeoutId = setTimeout(() => this.requestAIMove(), 240);
       }
     } catch (err) {
       this.showToast(err.message, "error");
@@ -543,7 +591,7 @@ class BreakthroughApp {
         !snapshot.status.is_terminal &&
         snapshot.players[snapshot.state.turn]?.is_ai
       ) {
-        this.autoAiTimeoutId = setTimeout(() => this.requestAIMove(), 450);
+        this.autoAiTimeoutId = setTimeout(() => this.requestAIMove(), 380);
       }
     } catch (err) {
       this.stopAutoAI();
@@ -641,56 +689,100 @@ class BreakthroughApp {
         "Inicia una partida o carga un caso primero para ejecutar la comparación.";
       return;
     }
-    const depth = Number(document.getElementById("compareDepth").value);
+
+    const agentA = document.getElementById("compareAgentA").value;
+    const depthA = Number(document.getElementById("compareDepthA").value);
+    const agentB = document.getElementById("compareAgentB").value;
+    const depthB = Number(document.getElementById("compareDepthB").value);
+
+    const labelA = `${agentA} (d=${agentA === "random" ? "—" : depthA})`;
+    const labelB = `${agentB} (d=${agentB === "random" ? "—" : depthB})`;
+
     box.classList.remove("hidden");
-    box.textContent = "Ejecutando comparación...";
+    box.textContent = `Comparando ${labelA} vs ${labelB}...`;
 
     try {
       const res = await api.compareAgents(this.sessionId, {
-        agent_ids: ["minimax", "alphabeta"],
-        depth,
+        entries: [
+          { agent_id: agentA, depth: depthA, label: `A · ${labelA}` },
+          { agent_id: agentB, depth: depthB, label: `B · ${labelB}` },
+        ],
         record_tree: true,
       });
-      const mmRes = res.results.find((r) => r.agent_id === "minimax");
-      const abRes = res.results.find((r) => r.agent_id === "alphabeta");
-      let reductionHtml = "";
-      if (mmRes?.metrics?.nodes_visited > 0 && abRes?.metrics) {
-        const pct = (
-          100 *
-          (1 - abRes.metrics.nodes_visited / mmRes.metrics.nodes_visited)
-        ).toFixed(2);
-        reductionHtml = `<div><strong>Reducción de nodos α-β:</strong> ${pct}% (${mmRes.metrics.nodes_visited} → ${abRes.metrics.nodes_visited})</div>`;
-      }
 
-      const lines = res.results.map((r) => {
-        if (r.implemented === false) {
-          return `<div><strong>${r.agent_id}:</strong> ${r.message}</div>`;
-        }
+      const [resA, resB] = res.results;
+      let hasTrees = false;
+
+      for (const r of res.results) {
         if (r.tree) {
+          hasTrees = true;
           this.treeViewer.ingestThoughtStep(
             {
-              label: `Comp. ${r.agent_id} (d=${res.depth})`,
+              label: r.label || `${r.agent_id} (d=${r.requested_depth})`,
               agentId: r.agent_id,
               player: res.turn,
               ply: this.snapshot?.state?.ply_count ?? 0,
               moveNotation: r.move?.notation || "—",
-              nodesVisited: r.metrics.nodes_visited ?? 0,
-              prunes: r.metrics.prunes ?? 0,
-              depth: r.metrics.depth ?? res.depth,
-              value: r.metrics.value ?? null,
+              nodesVisited: r.metrics?.nodes_visited ?? 0,
+              prunes: r.metrics?.prunes ?? 0,
+              depth: r.metrics?.depth ?? r.requested_depth ?? 0,
+              value: r.metrics?.value ?? null,
               tree: r.tree,
             },
             true,
           );
         }
-        return `<div><strong>${r.agent_id}:</strong> jugada <code>${r.move?.notation}</code> · valor ${r.metrics.value} · nodos ${r.metrics.nodes_visited} · podas ${r.metrics.prunes} · ${r.metrics.time_ms} ms</div>`;
-      });
+      }
+
+      let diffSummary = "";
+      if (resA?.metrics && resB?.metrics) {
+        const sameMove = resA.move?.notation === resB.move?.notation;
+        const nA = resA.metrics.nodes_visited ?? 0;
+        const nB = resB.metrics.nodes_visited ?? 0;
+        let redText = "";
+        if (nA > 0 && nB > 0) {
+          const pct = (100 * (1 - nB / nA)).toFixed(2);
+          redText = ` · Δ nodos B vs A: <strong>${pct}%</strong> (${nA} → ${nB})`;
+        }
+        diffSummary = `<div>Jugada: <strong>${sameMove ? "Idéntica (" + (resA.move?.notation || "—") + ")" : "Distinta"}</strong>${redText}</div>`;
+      }
+
+      const cardsHtml = res.results
+        .map((r) => {
+          if (r.implemented === false) {
+            return `<div class="compare-mini-card"><strong>${escapeHtml(r.label)}</strong><span>${escapeHtml(r.message)}</span></div>`;
+          }
+          const m = r.metrics || {};
+          return `
+            <div class="compare-mini-card">
+              <strong>${escapeHtml(r.label)}</strong>
+              <span>Jugada: <code>${escapeHtml(r.move?.notation || "—")}</code></span>
+              <span>Valor: ${escapeHtml(m.value ?? "—")}</span>
+              <span>Nodos: ${escapeHtml(m.nodes_visited ?? 0)} · Podas: ${escapeHtml(m.prunes ?? 0)}</span>
+              <span>Tiempo: ${escapeHtml(m.time_ms ?? 0)} ms</span>
+            </div>`;
+        })
+        .join("");
+
+      const openSideBtn = hasTrees
+        ? `<button id="btnOpenSideBySideTrees" class="btn btn-accent btn-xs btn-full" type="button">🌳 Ver árboles A vs B lado a lado</button>`
+        : "";
+
       box.innerHTML = `
-        <div><strong>${res.position_name}</strong> (Turno ${res.turn}, Prof. ${res.depth})</div>
+        <div><strong>${escapeHtml(res.position_name)}</strong> (Turno ${escapeHtml(res.turn)})</div>
         <div>Dist. meta X: ${res.min_distance_x ?? "—"} | Dist. meta O: ${res.min_distance_o ?? "—"}</div>
-        ${reductionHtml}
-        <div style="margin-top:6px;">${lines.join("")}</div>
+        ${diffSummary}
+        <div class="compare-pair-grid">${cardsHtml}</div>
+        ${openSideBtn}
       `;
+
+      const sideBtn = document.getElementById("btnOpenSideBySideTrees");
+      if (sideBtn) {
+        sideBtn.addEventListener("click", () => {
+          this.setConfigSidebarOpen(false);
+          this.treeViewer.open(true);
+        });
+      }
     } catch (err) {
       box.textContent = err.message;
     }
@@ -725,6 +817,177 @@ class BreakthroughApp {
     } catch (err) {
       this.showToast(err.message, "error");
     }
+  }
+
+  async openLabModal() {
+    document.getElementById("labModal").classList.remove("hidden");
+    if (!this.labLoadedOnce) {
+      this.labLoadedOnce = true;
+      await this.loadLabResults();
+    }
+  }
+
+  switchLabTab(tabName) {
+    const isTests = tabName === "tests";
+    document
+      .getElementById("labTabBtnTests")
+      .classList.toggle("active", isTests);
+    document
+      .getElementById("labTabBtnMetrics")
+      .classList.toggle("active", !isTests);
+    document.getElementById("labPaneTests").classList.toggle("hidden", !isTests);
+    document
+      .getElementById("labPaneMetrics")
+      .classList.toggle("hidden", isTests);
+  }
+
+  async runLabUnitTests() {
+    const btn = document.getElementById("btnRunUnitTests");
+    const statusPill = document.getElementById("labTestsStatusPill");
+    const timePill = document.getElementById("labTestsTimePill");
+    const listEl = document.getElementById("labTestsList");
+
+    btn.disabled = true;
+    statusPill.className = "pill";
+    statusPill.textContent = "Ejecutando pruebas...";
+    listEl.innerHTML = `<div class="empty-lab-state">Ejecutando suite <code>tests/test_rules_skeleton.py</code>...</div>`;
+
+    try {
+      const data = await api.runUnitTests();
+      statusPill.className = `pill ${data.success ? "pill-ok" : "pill-fail"}`;
+      statusPill.textContent = data.success
+        ? `✓ ${data.passed}/${data.total} aprobadas`
+        : `✕ ${data.failed} fallidas`;
+      timePill.textContent = `${data.elapsed_ms} ms`;
+
+      document.getElementById("labTestsKpis").classList.remove("hidden");
+      document.getElementById("kpiTestTotal").textContent = String(data.total);
+      document.getElementById("kpiTestPassed").textContent = String(data.passed);
+      document.getElementById("kpiTestFailed").textContent = String(data.failed);
+      document.getElementById("kpiTestElapsed").textContent = `${data.elapsed_ms} ms`;
+
+      listEl.innerHTML = data.cases
+        .map((c) => {
+          const ok = c.status === "ok";
+          return `
+            <div class="lab-test-row ${ok ? "pass" : "fail"}">
+              <div>
+                <div class="lab-test-name">${ok ? "✅" : "❌"} ${escapeHtml(c.name)}</div>
+                <div class="lab-test-desc">${escapeHtml(c.description || c.suite)}</div>
+              </div>
+              <span class="pill ${ok ? "pill-ok" : "pill-fail"}">${escapeHtml(c.status.toUpperCase())}</span>
+            </div>`;
+        })
+        .join("");
+
+      const rawBox = document.getElementById("labTestsRawBox");
+      rawBox.classList.remove("hidden");
+      document.getElementById("labTestsRawOutput").textContent = data.raw_output;
+    } catch (err) {
+      statusPill.className = "pill pill-fail";
+      statusPill.textContent = "Error al ejecutar";
+      listEl.innerHTML = `<div class="empty-lab-state">${escapeHtml(err.message)}</div>`;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async loadLabResults() {
+    try {
+      const data = await api.getLabResults();
+      this.applyLabDatasets(data.summary, data.datasets);
+    } catch (err) {
+      document.getElementById("labCsvTableWrap").innerHTML =
+        `<div class="empty-lab-state">${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  async runLabExperiments() {
+    const btn = document.getElementById("btnRunExperiments");
+    btn.disabled = true;
+    const prevText = btn.textContent;
+    btn.textContent = "⏳ Ejecutando...";
+    try {
+      const data = await api.runExperiments();
+      this.applyLabDatasets(data.summary, data.datasets);
+      this.showToast(
+        `Experimentos regenerados en ${(data.elapsed_ms / 1000).toFixed(2)} s.`,
+        "info",
+      );
+    } catch (err) {
+      this.showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevText;
+    }
+  }
+
+  applyLabDatasets(summary, datasets) {
+    this.labDatasets = datasets || [];
+    document.getElementById("kpiAvgReduction").textContent =
+      summary?.avg_ab_node_reduction_pct !== undefined
+        ? `${summary.avg_ab_node_reduction_pct}%`
+        : "—";
+    document.getElementById("kpiMaxReduction").textContent =
+      summary?.max_ab_node_reduction_pct !== undefined
+        ? `${summary.max_ab_node_reduction_pct}%`
+        : "—";
+    document.getElementById("kpiWinMinimax").textContent =
+      summary?.win_rate_vs_random?.minimax !== undefined
+        ? `${summary.win_rate_vs_random.minimax}%`
+        : "—";
+    document.getElementById("kpiWinAlphaBeta").textContent =
+      summary?.win_rate_vs_random?.alphabeta !== undefined
+        ? `${summary.win_rate_vs_random.alphabeta}%`
+        : "—";
+
+    const sel = document.getElementById("labDatasetSelect");
+    const currentVal = sel.value;
+    sel.innerHTML = this.labDatasets
+      .map(
+        (d) =>
+          `<option value="${escapeHtml(d.filename)}">${escapeHtml(d.title)} (${d.row_count} filas)</option>`,
+      )
+      .join("");
+    if (currentVal && this.labDatasets.some((d) => d.filename === currentVal)) {
+      sel.value = currentVal;
+    }
+    this.renderSelectedLabDataset();
+  }
+
+  renderSelectedLabDataset() {
+    const sel = document.getElementById("labDatasetSelect");
+    const ds = this.labDatasets.find((d) => d.filename === sel.value);
+    const metaEl = document.getElementById("labDatasetMeta");
+    const wrapEl = document.getElementById("labCsvTableWrap");
+    const dlEl = document.getElementById("btnDownloadCsv");
+
+    if (!ds) {
+      metaEl.textContent = "";
+      wrapEl.innerHTML = `<div class="empty-lab-state">No hay archivos CSV disponibles. Pulsa "Re-ejecutar experimentos".</div>`;
+      dlEl.href = "#";
+      return;
+    }
+
+    metaEl.textContent = `${ds.description} · Archivo: ${ds.filename} · Actualizado: ${ds.updated_at}`;
+    dlEl.href = api.getCsvDownloadUrl(ds.filename);
+    dlEl.setAttribute("download", ds.filename);
+
+    const headHtml = ds.headers
+      .map((h) => `<th>${escapeHtml(h)}</th>`)
+      .join("");
+    const bodyHtml = ds.rows
+      .map(
+        (row) =>
+          `<tr>${ds.headers.map((h) => `<td>${escapeHtml(row[h])}</td>`).join("")}</tr>`,
+      )
+      .join("");
+
+    wrapEl.innerHTML = `
+      <table class="lab-data-table">
+        <thead><tr>${headHtml}</tr></thead>
+        <tbody>${bodyHtml}</tbody>
+      </table>`;
   }
 
   applySnapshot(snapshot, animateLastMove) {
@@ -790,8 +1053,8 @@ class BreakthroughApp {
       );
       document.getElementById(`hudName${p}`).textContent = slot.name;
       document.getElementById(`hudRole${p}`).textContent = slot.is_ai
-        ? `IA (${slot.controller}, d=${slot.depth}) · Bando ${p}`
-        : `Humano · Bando ${p}`;
+        ? `IA (${slot.controller}, d=${slot.depth}) · ${p}`
+        : `Humano · ${p}`;
     }
 
     document.getElementById("hudPiecesX").textContent = String(state.pieces_x);

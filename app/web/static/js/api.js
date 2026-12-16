@@ -70,4 +70,24 @@ export const api = {
       body: JSON.stringify({ depth, branch_limit: branchLimit }),
     });
   },
+
+  getLabResults() {
+    return requestJson("/api/lab/results");
+  },
+
+  runUnitTests() {
+    return requestJson("/api/lab/run-tests", {
+      method: "POST",
+    });
+  },
+
+  runExperiments() {
+    return requestJson("/api/lab/run-experiments", {
+      method: "POST",
+    });
+  },
+
+  getCsvDownloadUrl(filename) {
+    return `/api/lab/download/${encodeURIComponent(filename)}`;
+  },
 };

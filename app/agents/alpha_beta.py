@@ -8,7 +8,11 @@ from app.agents.base import BaseAgent, DecisionMetrics, DecisionResult, SearchNo
 from app.agents.evaluation import TERMINAL_VALUE, evaluate_state
 from app.core.constants import PLAYER_O, PLAYER_X
 from app.core.models import GameState, Move
-from app.core.rules import apply_move, evaluate_terminal, get_legal_moves
+from app.core.rules import (
+    apply_move_unchecked,
+    evaluate_terminal_and_moves,
+    evaluate_terminal_fast,
+)
 
 
 class AlphaBetaAgent(BaseAgent):
@@ -33,8 +37,8 @@ class AlphaBetaAgent(BaseAgent):
         t0 = time.perf_counter()
         depth = max(1, int(depth))
 
-        legal_moves = sorted(get_legal_moves(state))
-        if not legal_moves:
+        status, legal_moves = evaluate_terminal_and_moves(state)
+        if status.is_terminal or not legal_moves:
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
             return DecisionResult(
                 agent_id=self.agent_id,
@@ -44,7 +48,6 @@ class AlphaBetaAgent(BaseAgent):
                 notes="Sin movimientos legales (estado terminal o bloqueado).",
             )
 
-        # Contamos el nodo raíz (llamada inicial = 1) + todas las llamadas recursivas
         nodes = [1]
         prunes = [0]
         node_counter = [0]
@@ -58,10 +61,33 @@ class AlphaBetaAgent(BaseAgent):
         best_value = float("-inf") if maximizing else float("inf")
         best_move: Move | None = None
 
-        for move in legal_moves:
-            child_state = apply_move(state, move)
-            child_node: SearchNodeTrace | None = None
-            if record_tree and root_node is not None:
+        if not record_tree:
+            for move in legal_moves:
+                child_state = apply_move_unchecked(state, move)
+                value = self._alpha_beta_fast(
+                    state=child_state,
+                    depth=depth - 1,
+                    alpha=alpha,
+                    beta=beta,
+                    maximizing=not maximizing,
+                    nodes=nodes,
+                    prunes=prunes,
+                )
+
+                if (maximizing and value > best_value) or (
+                    not maximizing and value < best_value
+                ):
+                    best_value, best_move = value, move
+
+                if maximizing:
+                    if best_value > alpha:
+                        alpha = best_value
+                else:
+                    if best_value < beta:
+                        beta = best_value
+        else:
+            for move in legal_moves:
+                child_state = apply_move_unchecked(state, move)
                 child_node = self._new_trace_node(
                     state=child_state,
                     parent_id=root_node.node_id,
@@ -71,30 +97,31 @@ class AlphaBetaAgent(BaseAgent):
                 )
                 root_node.children.append(child_node)
 
-            value = self._alpha_beta(
-                state=child_state,
-                depth=depth - 1,
-                alpha=alpha,
-                beta=beta,
-                maximizing=not maximizing,
-                nodes=nodes,
-                prunes=prunes,
-                level=1,
-                trace_node=child_node,
-                node_counter=node_counter,
-            )
+                value = self._alpha_beta_traced(
+                    state=child_state,
+                    depth=depth - 1,
+                    alpha=alpha,
+                    beta=beta,
+                    maximizing=not maximizing,
+                    nodes=nodes,
+                    prunes=prunes,
+                    level=1,
+                    trace_node=child_node,
+                    node_counter=node_counter,
+                )
 
-            if (maximizing and value > best_value) or (
-                not maximizing and value < best_value
-            ):
-                best_value, best_move = value, move
+                if (maximizing and value > best_value) or (
+                    not maximizing and value < best_value
+                ):
+                    best_value, best_move = value, move
 
-            if maximizing:
-                alpha = max(alpha, best_value)
-            else:
-                beta = min(beta, best_value)
+                if maximizing:
+                    if best_value > alpha:
+                        alpha = best_value
+                else:
+                    if best_value < beta:
+                        beta = best_value
 
-        if record_tree and root_node is not None:
             root_node.value = best_value
             root_node.alpha = alpha
             root_node.beta = beta
@@ -109,7 +136,74 @@ class AlphaBetaAgent(BaseAgent):
             notes="Alfa-beta con desempate por orden lexicográfico de movimientos.",
         )
 
-    def _alpha_beta(
+    def _alpha_beta_fast(
+        self,
+        state: GameState,
+        depth: int,
+        alpha: float,
+        beta: float,
+        maximizing: bool,
+        nodes: list[int],
+        prunes: list[int],
+    ) -> float:
+        """Recursión alfa-beta optimizada sin construcción de trazas."""
+        nodes[0] += 1
+
+        if depth == 0:
+            status = evaluate_terminal_fast(state)
+            if status.is_terminal:
+                return self._terminal_value(status, state, 0)
+            return evaluate_state(state)
+
+        status, legal_moves = evaluate_terminal_and_moves(state)
+        if status.is_terminal:
+            return self._terminal_value(status, state, depth)
+
+        next_depth = depth - 1
+        next_max = not maximizing
+
+        if maximizing:
+            best = float("-inf")
+            for move in legal_moves:
+                val = self._alpha_beta_fast(
+                    apply_move_unchecked(state, move),
+                    next_depth,
+                    alpha,
+                    beta,
+                    next_max,
+                    nodes,
+                    prunes,
+                )
+                if val > best:
+                    best = val
+                if best > alpha:
+                    alpha = best
+                if beta <= alpha:
+                    prunes[0] += 1
+                    break
+            return best
+        else:
+            best = float("inf")
+            for move in legal_moves:
+                val = self._alpha_beta_fast(
+                    apply_move_unchecked(state, move),
+                    next_depth,
+                    alpha,
+                    beta,
+                    next_max,
+                    nodes,
+                    prunes,
+                )
+                if val < best:
+                    best = val
+                if best < beta:
+                    beta = best
+                if beta <= alpha:
+                    prunes[0] += 1
+                    break
+            return best
+
+    def _alpha_beta_traced(
         self,
         state: GameState,
         depth: int,
@@ -119,94 +213,90 @@ class AlphaBetaAgent(BaseAgent):
         nodes: list[int],
         prunes: list[int],
         level: int,
-        trace_node: SearchNodeTrace | None,
+        trace_node: SearchNodeTrace,
         node_counter: list[int],
     ) -> float:
-        """Recursión alfa-beta. Toda llamada cuenta como un nodo."""
+        """Recursión alfa-beta con trazas completas para el visor gráfico."""
         nodes[0] += 1
 
-        status = evaluate_terminal(state)
-        if status.is_terminal:
-            value = self._terminal_value(status, state, depth)
-            if trace_node is not None:
-                trace_node.value = value
-                trace_node.alpha = alpha
-                trace_node.beta = beta
-            return value
-
         if depth == 0:
-            value = evaluate_state(state)
-            if trace_node is not None:
-                trace_node.value = value
-                trace_node.alpha = alpha
-                trace_node.beta = beta
+            status = evaluate_terminal_fast(state)
+            if status.is_terminal:
+                trace_node.node_type = "TERMINAL"
+                value = self._terminal_value(status, state, 0)
+            else:
+                value = evaluate_state(state)
+            trace_node.value = value
+            trace_node.alpha = alpha
+            trace_node.beta = beta
             return value
 
-        legal_moves = sorted(get_legal_moves(state))
-        if not legal_moves:
-            value = self._terminal_value(evaluate_terminal(state), state, depth)
-            if trace_node is not None:
-                trace_node.value = value
-                trace_node.alpha = alpha
-                trace_node.beta = beta
+        status, legal_moves = evaluate_terminal_and_moves(state)
+        if status.is_terminal:
+            trace_node.node_type = "TERMINAL"
+            value = self._terminal_value(status, state, depth)
+            trace_node.value = value
+            trace_node.alpha = alpha
+            trace_node.beta = beta
             return value
 
         best = float("-inf") if maximizing else float("inf")
+        next_depth = depth - 1
+        next_level = level + 1
 
         for idx, move in enumerate(legal_moves):
-            child_state = apply_move(state, move)
-            child_node: SearchNodeTrace | None = None
-            if trace_node is not None:
-                child_node = self._new_trace_node(
-                    state=child_state,
-                    parent_id=trace_node.node_id,
-                    move_note=move.to_notation(),
-                    depth=level + 1,
-                    node_counter=node_counter,
-                )
-                trace_node.children.append(child_node)
-
-            value = self._alpha_beta(
+            child_state = apply_move_unchecked(state, move)
+            child_node = self._new_trace_node(
                 state=child_state,
-                depth=depth - 1,
+                parent_id=trace_node.node_id,
+                move_note=move.to_notation(),
+                depth=next_level,
+                node_counter=node_counter,
+            )
+            trace_node.children.append(child_node)
+
+            value = self._alpha_beta_traced(
+                state=child_state,
+                depth=next_depth,
                 alpha=alpha,
                 beta=beta,
                 maximizing=not maximizing,
                 nodes=nodes,
                 prunes=prunes,
-                level=level + 1,
+                level=next_level,
                 trace_node=child_node,
                 node_counter=node_counter,
             )
 
             if maximizing:
-                best = max(best, value)
-                alpha = max(alpha, best)
+                if value > best:
+                    best = value
+                if best > alpha:
+                    alpha = best
             else:
-                best = min(best, value)
-                beta = min(beta, best)
+                if value < best:
+                    best = value
+                if best < beta:
+                    beta = best
 
             if beta <= alpha:
                 prunes[0] += 1
-                if trace_node is not None:
-                    trace_node.alpha = alpha
-                    trace_node.beta = beta
-                    self._append_pruned_children(
-                        state=state,
-                        parent_node=trace_node,
-                        pending_moves=legal_moves[idx + 1 :],
-                        alpha=alpha,
-                        beta=beta,
-                        level=level,
-                        node_counter=node_counter,
-                    )
+                trace_node.alpha = alpha
+                trace_node.beta = beta
+                self._append_pruned_children(
+                    state=state,
+                    parent_node=trace_node,
+                    pending_moves=legal_moves[idx + 1 :],
+                    alpha=alpha,
+                    beta=beta,
+                    level=level,
+                    node_counter=node_counter,
+                )
                 break
 
-        if trace_node is not None:
-            trace_node.value = best
-            trace_node.alpha = alpha
-            trace_node.beta = beta
-
+        trace_node.value = best
+        trace_node.alpha = alpha
+        trace_node.beta = beta
         return best
 
     def _append_pruned_children(
@@ -221,13 +311,18 @@ class AlphaBetaAgent(BaseAgent):
     ) -> None:
         """Añade nodos fantasma marcados como podados para que el visor los muestre."""
         for skipped in pending_moves:
-            pruned_state = apply_move(state, skipped)
+            pruned_state = apply_move_unchecked(state, skipped)
+            pruned_status = evaluate_terminal_fast(pruned_state)
+            node_type = "TERMINAL" if pruned_status.is_terminal else (
+                "MAX" if pruned_state.turn == PLAYER_X else "MIN"
+            )
             pruned_node = self._new_trace_node(
                 state=pruned_state,
                 parent_id=parent_node.node_id,
                 move_note=skipped.to_notation(),
                 depth=level + 1,
                 node_counter=node_counter,
+                node_type=node_type,
             )
             pruned_node.pruned = True
             pruned_node.alpha = alpha
@@ -235,10 +330,7 @@ class AlphaBetaAgent(BaseAgent):
             parent_node.children.append(pruned_node)
 
     def _terminal_value(self, status, state: GameState, depth_remaining: int) -> float:
-        """Valor terminal dominante desde la perspectiva fija de X.
-
-        Idéntico a MinimaxAgent para garantizar igualdad exacta de valores y jugadas.
-        """
+        """Valor terminal dominante desde la perspectiva fija de X."""
         if status.is_draw:
             return 0.0
         if status.winner == PLAYER_X:
@@ -286,15 +378,8 @@ class AlphaBetaAgent(BaseAgent):
         node_type: str | None = None,
     ) -> SearchNodeTrace:
         node_counter[0] += 1
-
-        status = evaluate_terminal(state)
         if node_type is None:
-            if status.is_terminal:
-                node_type = "TERMINAL"
-            elif state.turn == PLAYER_X:
-                node_type = "MAX"
-            else:
-                node_type = "MIN"
+            node_type = "MAX" if state.turn == PLAYER_X else "MIN"
 
         return SearchNodeTrace(
             node_id=f"n{node_counter[0]}",
